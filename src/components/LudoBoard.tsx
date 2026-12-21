@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
 import { HOME_STEP, SEAT_COLORS } from '../../shared/ludoTypes.ts';
 import {
@@ -24,6 +24,10 @@ interface LudoBoardProps {
 
 const CELL = 60; // 15 * 60 = 900 logical viewBox
 const BOARD_SIZE = 15 * CELL;
+// Leave room around the track for the tall token artwork, which extends past
+// the center of an edge square. Without this gutter, SVG clips pieces on the
+// top and bottom rows even though their centers are on the board.
+const BOARD_GUTTER = 34;
 
 const DEMO_PLAYERS: PlayerSnapshot[] = [
   {
@@ -255,8 +259,11 @@ export function LudoBoard({
 }: LudoBoardProps) {
   const activePlayers = ambientDemo ? DEMO_PLAYERS : players;
   const [shownSteps, setShownSteps] = useState<Record<string, number>>({});
+  const [hoppingTokens, setHoppingTokens] = useState<Record<string, number>>({});
+  const [blastEvent, setBlastEvent] = useState<{ id: number; color: string; accent: string } | null>(null);
   const priorStepsRef = useRef<Record<string, number>>({});
   const timersRef = useRef<number[]>([]);
+  const blastSeqRef = useRef(0);
 
   useEffect(() => {
     for (const player of activePlayers) {
@@ -270,18 +277,45 @@ export function LudoBoard({
         }
         if (previous === step) return;
         priorStepsRef.current[key] = step;
-        const count = step > previous && previous >= 0 ? step - previous : 1;
+        const isCaptured = step === -1 && previous >= 0;
+        const count = isCaptured
+          ? previous + 1
+          : step > previous && previous >= 0
+            ? step - previous
+            : 1;
         let tick = 0;
         const advance = () => {
           tick += 1;
-          const next = count > 1 && step > previous ? previous + tick : step;
+          const next = isCaptured
+            ? tick <= previous ? previous - tick : -1
+            : count > 1 && step > previous ? previous + tick : step;
           setShownSteps((current) => ({ ...current, [key]: next }));
-          if (tick < count) timersRef.current.push(window.setTimeout(advance, 105));
+          setHoppingTokens((current) => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
+
+          // Trigger a celebratory blast at center Home when a goti finishes its run!
+          if (!ambientDemo && next >= HOME_STEP && previous < HOME_STEP) {
+            blastSeqRef.current += 1;
+            const pal = PLAYER_PALETTES[SEAT_COLORS[player.seat]];
+            setBlastEvent({
+              id: blastSeqRef.current,
+              color: pal.primary,
+              accent: pal.light,
+            });
+            timersRef.current.push(
+              window.setTimeout(() => {
+                setBlastEvent((cur) => (cur && cur.id === blastSeqRef.current ? null : cur));
+              }, 1450)
+            );
+          }
+
+          if (tick < count) {
+            timersRef.current.push(window.setTimeout(advance, isCaptured ? 240 : 210));
+          }
         };
-        timersRef.current.push(window.setTimeout(advance, 70));
+        timersRef.current.push(window.setTimeout(advance, isCaptured ? 130 : 110));
       });
     }
-  }, [activePlayers]);
+  }, [activePlayers, ambientDemo]);
 
   useEffect(() => () => timersRef.current.forEach(window.clearTimeout), []);
 
@@ -315,11 +349,9 @@ export function LudoBoard({
   for (const group of buckets.values()) {
     const offsets = getStackOffsets(group.length);
     const scale = group.length > 1 ? 0.78 : 1;
-    const sorted = [...group].sort((a, b) => {
-      const aMine = a.seat === turnIndex ? 1 : 0;
-      const bMine = b.seat === turnIndex ? 1 : 0;
-      return aMine - bMine;
-    });
+    // Keep the stack order fixed across turns so changing the active player
+    // never shifts other tokens that happen to share a square.
+    const sorted = [...group];
     sorted.forEach((item, idx) => {
         const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
         const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
@@ -358,22 +390,48 @@ export function LudoBoard({
       style={containerStyle ?? { width: '100%', height: '100%' }}
     >
       <svg
-        viewBox={`0 0 ${BOARD_SIZE} ${BOARD_SIZE}`}
+        viewBox={`${-BOARD_GUTTER} ${-BOARD_GUTTER} ${BOARD_SIZE + BOARD_GUTTER * 2} ${BOARD_SIZE + BOARD_GUTTER * 2}`}
         className="block h-full w-full rounded-xl bg-white"
         role="img"
         aria-label="Ludo 15 by 15 game board"
       >
         <defs>
+          {/* 3D pearl shell body gradient for sculpted goti pieces */}
+          <linearGradient id="goti-shell" x1="15%" y1="10%" x2="88%" y2="92%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="48%" stopColor="#f1efe9" />
+            <stop offset="82%" stopColor="#d8d3c8" />
+            <stop offset="100%" stopColor="#b9b2a4" />
+          </linearGradient>
+          {/* Metallic rim ring around the dome */}
+          <linearGradient id="goti-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="50%" stopColor="#cbd5e1" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#475569" stopOpacity="0.7" />
+          </linearGradient>
+          {/* Glossy curved dome specular highlight */}
+          <radialGradient id="goti-specular" cx="35%" cy="22%" r="60%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
+            <stop offset="48%" stopColor="#ffffff" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </radialGradient>
           {(['RED', 'GREEN', 'YELLOW', 'BLUE'] as const).map((color) => {
             const palette = PLAYER_PALETTES[color];
             return (
-              <radialGradient key={color} id={`token-enamel-${color}`} cx="30%" cy="22%" r="78%">
-                <stop offset="0%" stopColor={color === 'YELLOW' ? '#fff8d9' : '#ffffff'} stopOpacity=".5" />
-                <stop offset="36%" stopColor={palette.primary} />
+              <radialGradient key={color} id={`token-enamel-${color}`} cx="32%" cy="24%" r="76%">
+                <stop offset="0%" stopColor={color === 'YELLOW' ? '#fffbe6' : '#ffffff'} stopOpacity=".72" />
+                <stop offset="28%" stopColor={palette.light} stopOpacity=".55" />
+                <stop offset="58%" stopColor={palette.primary} />
                 <stop offset="100%" stopColor={palette.deep} />
               </radialGradient>
             );
           })}
+          {/* Soft realistic cast shadow under every 3D goti */}
+          <radialGradient id="goti-shadow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(10, 8, 6, 0.54)" />
+            <stop offset="65%" stopColor="rgba(10, 8, 6, 0.24)" />
+            <stop offset="100%" stopColor="rgba(10, 8, 6, 0)" />
+          </radialGradient>
         </defs>
         {/* Clean crisp white base */}
         <rect x={0} y={0} width={BOARD_SIZE} height={BOARD_SIZE} fill={BOARD_COLORS.paper} />
@@ -508,11 +566,12 @@ export function LudoBoard({
           strokeWidth={3.5}
         />
 
-        {/* High-visibility Enamel Game Tokens */}
+        {/* High-visibility 3D Sculpted Enamel Gotis / Tokens */}
         {tokenRenderList.map((tok) => {
           const palette = PLAYER_PALETTES[tok.color];
-          const baseRadius = tok.relStep >= HOME_STEP ? 15 : 23.5;
+          const baseRadius = tok.relStep >= HOME_STEP ? 16 : 24.5;
           const r = baseRadius * tok.scale;
+          const hopKey = hoppingTokens[tok.key] ?? 0;
 
           return (
             <g
@@ -541,63 +600,158 @@ export function LudoBoard({
               }
             >
               {/* Generous invisible tap target for effortless mobile & mouse clicks */}
-              {tok.isMovable && <circle cx={0} cy={0} r={32} fill="transparent" />}
+              {tok.isMovable && <circle cx={0} cy={0} r={34} fill="transparent" />}
 
-              <g className="token-piece">
-                {/* Animated golden selection halo for legal movable tokens */}
-                {tok.isMovable && (
+              {/* Ground contact shadow that stays anchored while the goti hops */}
+              <ellipse
+                cx={2}
+                cy={r * 1.1}
+                rx={r * 1.02}
+                ry={r * 0.42}
+                fill="url(#goti-shadow)"
+              />
+
+              <g
+                key={hopKey}
+                className={hopKey > 0 ? 'animate-token-hop' : undefined}
+              >
+                <g className="token-piece">
+                  {/* Animated golden selection halo for legal movable tokens */}
+                  {tok.isMovable && (
+                    <circle
+                      cx={0}
+                      cy={-r * 0.42}
+                      r={r + 8.5}
+                      fill="none"
+                      stroke="#fbbf24"
+                      strokeWidth={5}
+                      className="animate-token-ring"
+                    />
+                  )}
+                  {/* Thick 3D base pedestal rim for depth */}
+                  <path
+                    d={`M 0 ${r * 1.33} C ${-r * 0.25} ${r * 0.98} ${-r * 0.94} ${r * 0.16} ${-r * 0.94} ${-r * 0.4} A ${r * 0.94} ${r * 0.94} 0 1 1 ${r * 0.94} ${-r * 0.4} C ${r * 0.94} ${r * 0.16} ${r * 0.25} ${r * 0.98} 0 ${r * 1.33} Z`}
+                    fill="#1e293b"
+                    opacity="0.34"
+                  />
+                  {/* Raised 3D pearl/ivory shell */}
+                  <path
+                    d={`M 0 ${r * 1.24} C ${-r * 0.24} ${r * 0.9} ${-r * 0.93} ${r * 0.1} ${-r * 0.93} ${-r * 0.44} A ${r * 0.93} ${r * 0.93} 0 1 1 ${r * 0.93} ${-r * 0.44} C ${r * 0.93} ${r * 0.1} ${r * 0.24} ${r * 0.9} 0 ${r * 1.24} Z`}
+                    fill="url(#goti-shell)"
+                    stroke="#18212a"
+                    strokeWidth={2.6}
+                    strokeLinejoin="round"
+                  />
+                  {/* Outer beveled rim highlight */}
                   <circle
                     cx={0}
-                    cy={-r * 0.38}
-                    r={r + 8}
-                    fill="none"
-                    stroke="#fbbf24"
-                    strokeWidth={5}
-                    className="animate-token-ring"
+                    cy={-r * 0.44}
+                    r={r * 0.72}
+                    fill="url(#goti-rim)"
                   />
-                )}
-                {/* Contact drop shadow */}
-                <ellipse
-                  cx={0}
-                  cy={r * 0.88}
-                  rx={r * 0.94}
-                  ry={r * 0.35}
-                  fill="rgba(18, 12, 8, 0.46)"
-                />
-                {/* Raised location pin with a white enamel shell and colored dome. */}
-                <path
-                  d={`M 0 ${r * 1.25} C ${-r * 0.24} ${r * 0.92} ${-r * 0.92} ${r * 0.12} ${-r * 0.92} ${-r * 0.42} A ${r * 0.92} ${r * 0.92} 0 1 1 ${r * 0.92} ${-r * 0.42} C ${r * 0.92} ${r * 0.12} ${r * 0.24} ${r * 0.92} 0 ${r * 1.25} Z`}
-                  fill="#f8fafc"
-                  stroke="#18212a"
-                  strokeWidth={3}
-                  strokeLinejoin="round"
-                />
-                <circle cx={0} cy={-r * 0.42} r={r * 0.59} fill={`url(#token-enamel-${tok.color})`} stroke={palette.deep} strokeWidth={2.5} />
-                <circle cx={-r * 0.2} cy={-r * 0.62} r={r * 0.13} fill="rgba(255,255,255,.55)" />
-                <g transform={`translate(0 ${-r * 0.42}) scale(.65)`}>
-                  {renderTokenEmblem(tok.color, r)}
-                </g>
-                {/* Large crisp keyboard shortcut badge when movable */}
-                {tok.isMovable && (
-                  <g transform={`translate(${r * 0.7}, ${-r * 1.1})`}>
-                    <circle cx={0} cy={0} r={13} fill="#1f1712" stroke="#fbbf24" strokeWidth={2.2} />
-                    <text
-                      x={0}
-                      y={4.5}
-                      textAnchor="middle"
-                      fontSize="14"
-                      fontWeight="700"
-                      fontFamily="var(--font-mono)"
-                      fill="#fef9c3"
-                    >
-                      {tok.tokenIndex + 1}
-                    </text>
+                  {/* Deep glossy 3D domed enamel jewel cap */}
+                  <circle
+                    cx={0}
+                    cy={-r * 0.44}
+                    r={r * 0.62}
+                    fill={`url(#token-enamel-${tok.color})`}
+                    stroke={palette.deep}
+                    strokeWidth={2.2}
+                  />
+                  {/* Subtle curved glass dome reflection across upper-left */}
+                  <ellipse
+                    cx={-r * 0.16}
+                    cy={-r * 0.64}
+                    rx={r * 0.34}
+                    ry={r * 0.2}
+                    transform={`rotate(-22 ${-r * 0.16} ${-r * 0.64})`}
+                    fill="url(#goti-specular)"
+                  />
+                  {/* Crisp colored-shape emblem for accessibility */}
+                  <g transform={`translate(0 ${-r * 0.42}) scale(.62)`}>
+                    {renderTokenEmblem(tok.color, r)}
                   </g>
-                )}
+                  {/* Pinpoint white sparkle glint on top */}
+                  <circle
+                    cx={-r * 0.24}
+                    cy={-r * 0.74}
+                    r={r * 0.1}
+                    fill="rgba(255, 255, 255, 0.85)"
+                  />
+                </g>
               </g>
             </g>
           );
         })}
+
+        {/* Celebratory center-home firework/confetti blast when a goti reaches Home */}
+        {blastEvent && (
+          <g
+            key={blastEvent.id}
+            transform={`translate(${7.5 * CELL}, ${7.5 * CELL})`}
+            pointerEvents="none"
+          >
+            {/* Golden expanding shockwave rings */}
+            <circle
+              cx={0}
+              cy={0}
+              r={26}
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth={10}
+              className="home-blast-ring"
+            />
+            <circle
+              cx={0}
+              cy={0}
+              r={20}
+              fill="none"
+              stroke={blastEvent.color}
+              strokeWidth={7}
+              className="home-blast-ring-delayed"
+            />
+            {/* Radiant central star flash */}
+            <path
+              d={starPath(0, 0, 52, 18)}
+              fill="#fef08a"
+              stroke="#f59e0b"
+              strokeWidth={3}
+              className="home-blast-flash"
+            />
+            {/* 18 exploding sparks & confetti particles in 360° */}
+            {Array.from({ length: 18 }).map((_, idx) => {
+              const angle = (Math.PI * 2 * idx) / 18 + (idx % 2 === 0 ? 0.08 : -0.05);
+              const dist = idx % 3 === 0 ? 225 : idx % 2 === 0 ? 175 : 135;
+              const dx = Math.cos(angle) * dist;
+              const dy = Math.sin(angle) * dist;
+              const paletteColors = [blastEvent.color, '#fbbf24', '#ffffff', blastEvent.accent, '#34d399', '#38bdf8'];
+              const fill = paletteColors[idx % paletteColors.length];
+              const isStar = idx % 3 === 0;
+              return (
+                <g
+                  key={idx}
+                  className="home-blast-particle"
+                  style={
+                    {
+                      '--dx': `${dx.toFixed(1)}px`,
+                      '--dy': `${dy.toFixed(1)}px`,
+                      '--rot': `${(idx * 67) % 360}deg`,
+                      animationDelay: `${(idx % 4) * 35}ms`,
+                    } as CSSProperties
+                  }
+                >
+                  {isStar ? (
+                    <path d={starPath(0, 0, 15, 6)} fill={fill} />
+                  ) : idx % 2 === 0 ? (
+                    <rect x={-9} y={-5} width={18} height={10} rx={2.5} fill={fill} />
+                  ) : (
+                    <circle cx={0} cy={0} r={8.5} fill={fill} />
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        )}
       </svg>
     </div>
   );
