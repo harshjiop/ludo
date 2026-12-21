@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
 import { HOME_STEP, SEAT_COLORS } from '../../shared/ludoTypes.ts';
 import {
@@ -125,7 +126,7 @@ function renderYard(
   const occupied = Boolean(player) || ambientDemo;
 
   const badgeText = player
-    ? `${truncateBoardName(player.name, 12)}${isMe ? ' · YOU' : ''}`
+    ? isMe ? 'You' : player.isBot ? 'Bot' : truncateBoardName(player.name, 12)
     : ambientDemo
     ? palette.name
     : 'Open';
@@ -201,6 +202,10 @@ function renderYard(
         fontWeight={700}
         fontFamily="var(--font-sans)"
         fill={palette.textOnPrimary}
+        stroke="#111111"
+        strokeWidth={4}
+        strokeLinejoin="round"
+        paintOrder="stroke"
         letterSpacing="0.2"
       >
         {badgeText}
@@ -249,6 +254,36 @@ export function LudoBoard({
   sizePx,
 }: LudoBoardProps) {
   const activePlayers = ambientDemo ? DEMO_PLAYERS : players;
+  const [shownSteps, setShownSteps] = useState<Record<string, number>>({});
+  const priorStepsRef = useRef<Record<string, number>>({});
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    for (const player of activePlayers) {
+      player.tokens.forEach((step, tokenIndex) => {
+        const key = `${player.seat}-${tokenIndex}`;
+        const previous = priorStepsRef.current[key];
+        if (previous === undefined) {
+          priorStepsRef.current[key] = step;
+          setShownSteps((current) => ({ ...current, [key]: step }));
+          return;
+        }
+        if (previous === step) return;
+        priorStepsRef.current[key] = step;
+        const count = step > previous && previous >= 0 ? step - previous : 1;
+        let tick = 0;
+        const advance = () => {
+          tick += 1;
+          const next = count > 1 && step > previous ? previous + tick : step;
+          setShownSteps((current) => ({ ...current, [key]: next }));
+          if (tick < count) timersRef.current.push(window.setTimeout(advance, 105));
+        };
+        timersRef.current.push(window.setTimeout(advance, 70));
+      });
+    }
+  }, [activePlayers]);
+
+  useEffect(() => () => timersRef.current.forEach(window.clearTimeout), []);
 
   const tokenRenderList: Array<{
     key: string;
@@ -286,7 +321,8 @@ export function LudoBoard({
       return aMine - bMine;
     });
     sorted.forEach((item, idx) => {
-      const center = getTokenBoardCenter(item.seat, item.tokenIndex, item.relStep);
+        const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
+        const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
       const [ox, oy] = offsets[idx] ?? [0, 0];
       const isTurnOwner = item.seat === turnIndex;
       const isMovable =
@@ -327,6 +363,18 @@ export function LudoBoard({
         role="img"
         aria-label="Ludo 15 by 15 game board"
       >
+        <defs>
+          {(['RED', 'GREEN', 'YELLOW', 'BLUE'] as const).map((color) => {
+            const palette = PLAYER_PALETTES[color];
+            return (
+              <radialGradient key={color} id={`token-enamel-${color}`} cx="30%" cy="22%" r="78%">
+                <stop offset="0%" stopColor={color === 'YELLOW' ? '#fff8d9' : '#ffffff'} stopOpacity=".5" />
+                <stop offset="36%" stopColor={palette.primary} />
+                <stop offset="100%" stopColor={palette.deep} />
+              </radialGradient>
+            );
+          })}
+        </defs>
         {/* Clean crisp white base */}
         <rect x={0} y={0} width={BOARD_SIZE} height={BOARD_SIZE} fill={BOARD_COLORS.paper} />
 
@@ -385,7 +433,7 @@ export function LudoBoard({
               width={CELL}
               height={CELL}
               fill={palette.primary}
-              stroke="#ffffff"
+              stroke="#111111"
               strokeWidth={2}
             />
           ));
@@ -414,25 +462,25 @@ export function LudoBoard({
           <polygon
             points={`${6 * CELL},${6 * CELL} ${6 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
             fill={PLAYER_PALETTES.RED.primary}
-            stroke="#ffffff"
+            stroke="#111111"
             strokeWidth={2.5}
           />
           <polygon
             points={`${6 * CELL},${6 * CELL} ${9 * CELL},${6 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
             fill={PLAYER_PALETTES.GREEN.primary}
-            stroke="#ffffff"
+            stroke="#111111"
             strokeWidth={2.5}
           />
           <polygon
             points={`${9 * CELL},${6 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
             fill={PLAYER_PALETTES.YELLOW.primary}
-            stroke="#ffffff"
+            stroke="#111111"
             strokeWidth={2.5}
           />
           <polygon
             points={`${6 * CELL},${9 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
             fill={PLAYER_PALETTES.BLUE.primary}
-            stroke="#ffffff"
+            stroke="#111111"
             strokeWidth={2.5}
           />
           <circle
@@ -500,7 +548,7 @@ export function LudoBoard({
                 {tok.isMovable && (
                   <circle
                     cx={0}
-                    cy={0}
+                    cy={-r * 0.38}
                     r={r + 8}
                     fill="none"
                     stroke="#fbbf24"
@@ -511,38 +559,27 @@ export function LudoBoard({
                 {/* Contact drop shadow */}
                 <ellipse
                   cx={0}
-                  cy={r * 0.34}
+                  cy={r * 0.88}
                   rx={r * 0.94}
-                  ry={r * 0.68}
-                  fill="rgba(18, 12, 8, 0.4)"
+                  ry={r * 0.35}
+                  fill="rgba(18, 12, 8, 0.46)"
                 />
-                {/* Outer crisp dark outline for contrast on any color */}
-                <circle
-                  cx={0}
-                  cy={0}
-                  r={r + 1.5}
-                  fill="none"
-                  stroke="#1f1712"
-                  strokeWidth={tok.isMovable ? 3.5 : 2.5}
+                {/* Raised location pin with a white enamel shell and colored dome. */}
+                <path
+                  d={`M 0 ${r * 1.25} C ${-r * 0.24} ${r * 0.92} ${-r * 0.92} ${r * 0.12} ${-r * 0.92} ${-r * 0.42} A ${r * 0.92} ${r * 0.92} 0 1 1 ${r * 0.92} ${-r * 0.42} C ${r * 0.92} ${r * 0.12} ${r * 0.24} ${r * 0.92} 0 ${r * 1.25} Z`}
+                  fill="#f8fafc"
+                  stroke="#18212a"
+                  strokeWidth={3}
+                  strokeLinejoin="round"
                 />
-                {/* Outer enamel rim */}
-                <circle
-                  cx={0}
-                  cy={0}
-                  r={r}
-                  fill={palette.deep}
-                  stroke={tok.isMovable ? '#fef08a' : '#ffffff'}
-                  strokeWidth={3.2}
-                />
-                {/* Inner domed body */}
-                <circle cx={0} cy={-r * 0.06} r={r * 0.78} fill={palette.primary} />
-                {/* Glossy highlight */}
-                <circle cx={-r * 0.27} cy={-r * 0.34} r={r * 0.22} fill="rgba(255,255,255,0.36)" />
-                {/* Color-blind-safe inner geometric emblem */}
-                {renderTokenEmblem(tok.color, r)}
+                <circle cx={0} cy={-r * 0.42} r={r * 0.59} fill={`url(#token-enamel-${tok.color})`} stroke={palette.deep} strokeWidth={2.5} />
+                <circle cx={-r * 0.2} cy={-r * 0.62} r={r * 0.13} fill="rgba(255,255,255,.55)" />
+                <g transform={`translate(0 ${-r * 0.42}) scale(.65)`}>
+                  {renderTokenEmblem(tok.color, r)}
+                </g>
                 {/* Large crisp keyboard shortcut badge when movable */}
                 {tok.isMovable && (
-                  <g transform={`translate(${r * 0.76}, ${-r * 0.76})`}>
+                  <g transform={`translate(${r * 0.7}, ${-r * 1.1})`}>
                     <circle cx={0} cy={0} r={13} fill="#1f1712" stroke="#fbbf24" strokeWidth={2.2} />
                     <text
                       x={0}

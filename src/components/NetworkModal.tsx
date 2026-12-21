@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Wifi, X } from 'lucide-react';
 import type { NetworkInfoResponse } from '../../shared/ludoTypes.ts';
+import { copyText as copyToClipboard } from '../lib/clipboard.ts';
 
 interface NetworkModalProps {
   open: boolean;
@@ -26,15 +27,18 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
   if (!open) return null;
 
   const copyText = (key: string, text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1600);
-    });
+    void (async () => {
+      const copied = await copyToClipboard(text);
+      if (copied) {
+        setCopiedKey(key);
+        window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1600);
+      }
+    })();
   };
 
   const originUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${roomId ? `?room=${roomId}` : ''}`
+      ? (() => { const url = new URL(window.location.href); if (roomId) url.searchParams.set('room', roomId); return url.toString(); })()
       : '';
 
   return (
@@ -60,10 +64,10 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
                 className="text-xl font-bold tracking-tight"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                Online & Same Wi-Fi Play
+                Invite friends
               </h2>
               <p className="text-xs text-[#695542]">
-                One server supports both remote room codes and local LAN play.
+                Share the link or room code. Friends can open the link and join your game.
               </p>
             </div>
           </div>
@@ -81,7 +85,7 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
           {/* Invite link */}
           <div>
             <div className="mb-1.5 text-xs font-semibold text-[#5c4835]">
-              {roomId ? `Share Link for Room ${roomId}` : 'Current App Link'}
+              {roomId ? 'Your room link' : 'Game link'}
             </div>
             <div className="flex items-center gap-2 rounded-xl border border-[#241913]/15 bg-white px-3 py-2">
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-[#241913]">
@@ -93,7 +97,7 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#16372a] px-3 py-1.5 text-xs font-medium text-[#f6f1e6] hover:bg-[#1e4938] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {copiedKey === 'origin' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'origin' ? 'Copied' : 'Copy'}
+                {copiedKey === 'origin' ? 'Copied!' : 'Copy link'}
               </button>
             </div>
           </div>
@@ -101,11 +105,11 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
           {/* Local IPv4 LAN addresses */}
           <div>
             <div className="mb-1.5 text-xs font-semibold text-[#5c4835]">
-              Same Wi-Fi (LAN) Addresses
+              On the same Wi-Fi
             </div>
             {loading ? (
               <div className="rounded-xl border border-[#241913]/10 bg-[#ece5d7] px-3 py-3 text-xs text-[#5c4835]">
-                Checking local network interfaces...
+                Finding nearby connection links…
               </div>
             ) : info && info.addresses.length > 0 ? (
               <div className="space-y-2">
@@ -121,7 +125,7 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
                         <div className="truncate font-mono text-xs font-semibold text-[#241913]">
                           {fullUrl}
                         </div>
-                        <div className="text-[11px] text-[#6e5a44]">{addr.interfaceName}</div>
+                        <div className="text-[11px] text-[#6e5a44]">Share this with someone on your Wi-Fi</div>
                       </div>
                       <button
                         type="button"
@@ -137,20 +141,11 @@ export function NetworkModal({ open, roomId, onClose }: NetworkModalProps) {
               </div>
             ) : (
               <div className="rounded-xl border border-[#241913]/10 bg-[#ece5d7] px-3 py-3 text-xs text-[#5c4835]">
-                When running locally on a laptop or PC, this server binds to <span className="font-mono">0.0.0.0:{info?.port ?? 3000}</span> so phones on the same Wi-Fi can join via <span className="font-mono">http://&lt;LOCAL-IP&gt;:{info?.port ?? 3000}</span>.
+                No nearby link found. You can still share the room link above.
               </div>
             )}
           </div>
 
-          {/* Setup watch-outs */}
-          <div className="rounded-xl bg-[#ebe4d4] px-4 py-3 text-xs leading-relaxed text-[#4f3d2c]">
-            <p className="font-semibold text-[#241913]">Same Wi-Fi Watch-Outs</p>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4">
-              <li>Use your main router Wi-Fi rather than Guest Wi-Fi (guest networks isolate devices).</li>
-              <li>Allow port <span className="font-mono tabular-nums">{info?.port ?? 3000}</span> in your OS firewall for local connections.</li>
-              <li>For split cloud hosting, set <span className="font-mono">VITE_SOCKET_URL</span> on the frontend to your backend HTTPS/WSS URL.</li>
-            </ul>
-          </div>
         </div>
       </div>
     </div>

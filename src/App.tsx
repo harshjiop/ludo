@@ -7,10 +7,14 @@ import {
   Crown,
   LogOut,
   Plus,
+  RefreshCw,
+  Share2,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
   Wifi,
+  WandSparkles,
 } from 'lucide-react';
 import type {
   ActionErrorPayload,
@@ -26,9 +30,14 @@ import {
   createLudoSocket,
   getSavedSession,
   savePlayerName,
+  getPreferredRoomCode,
+  getPreferredSeat,
+  savePreferredRoomCode,
+  savePreferredSeat,
   saveRoomSession,
 } from './lib/socket.ts';
 import { soundEngine } from './lib/sound.ts';
+import { copyText } from './lib/clipboard.ts';
 import { PLAYER_PALETTES } from './lib/theme.ts';
 import { BrandMark, ShapeGlyph } from './components/BrandMark.tsx';
 import { LudoBoard } from './components/LudoBoard.tsx';
@@ -41,6 +50,13 @@ function getInitialRoomCodeFromUrl(): string {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('room') ?? '';
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+}
+
+function generateGroupCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((byte) => alphabet[byte % alphabet.length]).join('');
 }
 
 function useSquareBoardSize(activeKey: string): [RefObject<HTMLDivElement | null>, number] {
@@ -78,6 +94,7 @@ export default function App() {
   const prevEventSeqRef = useRef<number>(-1);
   const mySeatRef = useRef<SeatIndex | null>(null);
   const hasRoomRef = useRef(false);
+  const creatingRoomRef = useRef(false);
 
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
@@ -99,6 +116,10 @@ export default function App() {
   const [networkOpen, setNetworkOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const autoRollKeyRef = useRef('');
+  const autoMoveKeyRef = useRef('');
 
   // Title Screen form state
   const urlRoom = getInitialRoomCodeFromUrl();
@@ -107,6 +128,16 @@ export default function App() {
   const [maxPlayers, setMaxPlayers] = useState<2 | 3 | 4>(4);
   const [joinCode, setJoinCode] = useState(urlRoom);
   const [isBusy, setIsBusy] = useState(false);
+  const [preferredRoomCode, setPreferredRoomCode] = useState(() => getPreferredRoomCode() ?? generateGroupCode());
+  const [preferredSeat, setPreferredSeat] = useState<SeatIndex>(() => getPreferredSeat() ?? 0);
+
+  useEffect(() => {
+    savePreferredRoomCode(preferredRoomCode);
+  }, [preferredRoomCode]);
+
+  useEffect(() => {
+    savePreferredSeat(preferredSeat);
+  }, [preferredSeat]);
 
   useEffect(() => {
     mySeatRef.current = mySeat;
@@ -150,6 +181,11 @@ export default function App() {
       setMySeat(payload.seat);
       mySeatRef.current = payload.seat;
       saveRoomSession(payload.roomId, payload.reconnectToken);
+      if (creatingRoomRef.current) {
+        setPreferredRoomCode(payload.roomId);
+        savePreferredRoomCode(payload.roomId);
+        creatingRoomRef.current = false;
+      }
       setErrorMsg(null);
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
@@ -210,7 +246,15 @@ export default function App() {
 
     const handleActionError = (payload: ActionErrorPayload) => {
       setIsBusy(false);
+      creatingRoomRef.current = false;
       const message = payload?.message || 'Action could not be completed.';
+      if (message.includes('already being used')) {
+        const savedCode = getPreferredRoomCode() ?? '';
+        setModeTab('join');
+        setJoinCode(savedCode);
+        setErrorMsg('Your group already has a room. Join it with the same code.');
+        return;
+      }
       // Clear stale reconnect token when a saved room no longer exists
       if (message.includes('was not found')) {
         const saved = getSavedSession();
@@ -266,8 +310,17 @@ export default function App() {
 
   const handleRollDice = useCallback(() => {
     if (!roomState || !canIRoll) return;
+    autoRollKeyRef.current = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}`;
     socketRef.current?.emit('roll_dice', { roomId: roomState.roomId });
-  }, [roomState, canIRoll]);
+  }, [roomState, canIRoll, mySeat]);
+
+  useEffect(() => {
+    if (!roomState || !canIRoll) return;
+    const key = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}`;
+    if (autoRollKeyRef.current === key) return;
+    const timer = window.setTimeout(handleRollDice, 1000);
+    return () => window.clearTimeout(timer);
+  }, [roomState, canIRoll, mySeat, handleRollDice]);
 
   const handleMoveToken = useCallback(
     (tokenIndex: number) => {
@@ -277,6 +330,17 @@ export default function App() {
     },
     [roomState, canISelectToken]
   );
+
+  useEffect(() => {
+    if (!autoPlay || !roomState || !canISelectToken || roomState.validTokens.length === 0) return;
+    const key = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}:${roomState.validTokens.join(',')}`;
+    if (autoMoveKeyRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      autoMoveKeyRef.current = key;
+      handleMoveToken(roomState.validTokens[0]);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [autoPlay, roomState, canISelectToken, mySeat, handleMoveToken]);
 
   // Keyboard shortcuts during play
   useEffect(() => {
@@ -324,12 +388,25 @@ export default function App() {
     const cleanName = playerName.trim() || 'Player 1';
     savePlayerName(cleanName);
     setIsBusy(true);
+    creatingRoomRef.current = true;
     socketRef.current?.emit('create_room', {
       playerName: cleanName,
       maxPlayers,
       fillWithBots,
       autoStart,
+      roomCode: preferredRoomCode,
+      preferredSeat,
     });
+  };
+
+  const handleChangeGroupCode = () => {
+    let nextCode = generateGroupCode();
+    while (nextCode === preferredRoomCode) nextCode = generateGroupCode();
+    setPreferredRoomCode(nextCode);
+  };
+
+  const handleChoosePreferredColor = (seat: SeatIndex) => {
+    setPreferredSeat(seat);
   };
 
   const handleJoinRoom = () => {
@@ -369,6 +446,10 @@ export default function App() {
     if (roomState) socketRef.current?.emit('add_bot', { roomId: roomState.roomId });
   };
 
+  const handleChooseSeat = (seat: SeatIndex) => {
+    if (roomState) socketRef.current?.emit('choose_seat', { roomId: roomState.roomId, seat });
+  };
+
   const handleRemoveBot = (seat: SeatIndex) => {
     if (roomState) socketRef.current?.emit('remove_bot', { roomId: roomState.roomId, seat });
   };
@@ -387,25 +468,56 @@ export default function App() {
     if (roomState) socketRef.current?.emit('reset_game', { roomId: roomState.roomId });
   };
 
-  const copyRoomCode = () => {
+  const copyRoomCode = async () => {
     if (!roomState) return;
-    void navigator.clipboard?.writeText(roomState.roomId).then(() => {
+    if (await copyText(roomState.roomId)) {
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 1500);
-    });
+    } else setErrorMsg('Could not copy. Please select and copy the room code.');
   };
 
-  const copyRoomLink = () => {
+  const getRoomLink = () => {
+    if (!roomState || typeof window === 'undefined') return '';
+    const link = new URL(window.location.href);
+    link.searchParams.set('room', roomState.roomId);
+    return link.toString();
+  };
+
+  const copyRoomLink = async () => {
     if (!roomState || typeof window === 'undefined') return;
-    const link = `${window.location.origin}?room=${roomState.roomId}`;
-    void navigator.clipboard?.writeText(link).then(() => {
+    if (await copyText(getRoomLink())) {
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1500);
-    });
+    } else setErrorMsg('Could not copy the link. Please try again.');
+  };
+
+  const shareRoomInvite = async () => {
+    if (!roomState) return;
+    const link = getRoomLink();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Join my Ludo game', text: `Join my game with code ${roomState.roomId}`, url: link });
+      } else if (!(await copyText(link))) {
+        setErrorMsg('Could not copy the invite link. Please try again.');
+        return;
+      }
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 1800);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      if (await copyText(link)) {
+        setCopiedInvite(true);
+        window.setTimeout(() => setCopiedInvite(false), 1800);
+      } else setErrorMsg('Could not share the invite link. Please try again.');
+    }
   };
 
   const activeTurnPlayer =
     roomState?.players.find((p) => p.seat === roomState.turnIndex) ?? null;
+  const disconnectedTwoPlayerOpponent = roomState?.status === 'PLAYING' &&
+    roomState.players.length === 2 &&
+    me?.connected &&
+    roomState.players.find((player) => player.seat !== mySeat && !player.connected && !player.isBot);
 
   // Quadrant placement helper for desktop rails
   const redPlayer = roomState?.players.find((p) => p.seat === 0);
@@ -432,10 +544,23 @@ export default function App() {
 
       {/* ==================== TITLE SCREEN ==================== */}
       {!roomState && (
-        <main className="relative flex flex-1 flex-col items-center justify-center px-4 py-4 lg:px-8">
-          <div className="grid h-full max-h-[820px] w-full max-w-[1320px] items-center gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <main className="home-screen relative flex flex-1 flex-col items-center justify-center px-4 py-4 lg:px-8">
+          <div className="home-background-board" aria-hidden="true">
+            <LudoBoard
+              players={[]}
+              mySeat={null}
+              turnIndex={0}
+              validTokens={[]}
+              canSelectToken={false}
+              onSelectToken={() => {}}
+              ambientDemo
+            />
+          </div>
+          <div className="home-background-shade" aria-hidden="true" />
+          <div className="grid h-full max-h-[860px] w-full max-w-[500px] items-start gap-5">
             {/* Huge Live Board Showcase */}
-            <div ref={boardSlotRef} className="hidden lg:flex h-full w-full min-h-0 min-w-0 items-center justify-center">
+            <div ref={boardSlotRef} className="home-board-stage hidden h-full w-full min-h-0 min-w-0 items-center justify-center">
+              <div className="home-board-caption"><Sparkles size={15} /> Your next game starts here</div>
               <LudoBoard
                 players={[]}
                 mySeat={null}
@@ -450,14 +575,14 @@ export default function App() {
 
             {/* Brand Lockup + Create/Join Form */}
             <div className="flex flex-col items-stretch gap-5">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center justify-between gap-4">
                 <BrandMark size="lg" />
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setNetworkOpen(true)}
-                    aria-label="Local Wi-Fi and invite link info"
-                    title="Online & Same Wi-Fi Play (R)"
+                    aria-label="Invite someone nearby"
+                    title="Invite someone nearby"
                     className="flex h-10 w-10 items-center justify-center rounded-xl wood-plaque text-[#ebba56] hover:bg-[#1e4a38] transition-colors cursor-pointer"
                   >
                     <Wifi className="h-4.5 w-4.5" />
@@ -474,12 +599,18 @@ export default function App() {
                 </div>
               </div>
 
-              <p className="text-sm leading-relaxed text-[#cfe0d7]">
-                Play classic 2–4 player Ludo with server-verified dice, reconnect protection, and automatic bot fill over online rooms or your local Wi-Fi.
-              </p>
+              <div className="home-intro">
+                <div className="home-eyebrow"><span /> CLASSIC GAME. FRESH TABLE.</div>
+                <h1>Bring everyone<br /><em>to the table.</em></h1>
+                <p>Start a room, invite your people, and let the race home begin.</p>
+              </div>
 
               {/* Main Parchment Lobby Card */}
-              <div className="parchment-panel rounded-2xl p-5">
+              <div className="parchment-panel home-lobby-card rounded-2xl p-5 sm:p-6">
+                <div className="home-card-heading">
+                  <div><span className="home-card-kicker">YOUR TABLE IS READY</span><h2>Let’s play</h2></div>
+                  <div className="home-online-pill"><span />{socketConnected ? 'Online' : 'Connecting'}</div>
+                </div>
                 {/* Segmented Tabs */}
                 <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#e6decb] p-1">
                   <button
@@ -528,6 +659,29 @@ export default function App() {
                 {modeTab === 'create' ? (
                   <div className="mt-4 space-y-4">
                     <div>
+                      <div className="mb-1.5 text-xs font-semibold text-[#564331]">Choose your color</div>
+                      <div className={`grid gap-2 ${maxPlayers === 2 ? 'grid-cols-2' : maxPlayers === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
+                        {getSeatOrderForMaxPlayers(maxPlayers).map((seat) => {
+                          const color = SEAT_COLORS[seat];
+                          const palette = PLAYER_PALETTES[color];
+                          const selected = preferredSeat === seat;
+                          return (
+                            <button
+                              key={seat}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => handleChoosePreferredColor(seat)}
+                              className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-semibold transition ${selected ? 'border-[#16372a] bg-[#edf5ef] text-[#16372a] ring-1 ring-[#16372a]/20' : 'border-[#241913]/12 bg-white text-[#665544] hover:bg-[#f5f1e9]'}`}
+                            >
+                              <span className="h-5 w-5 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,.28)]" style={{ backgroundColor: palette.primary }} />
+                              {palette.name}
+                              {selected && <span className="text-[9px] uppercase tracking-wide text-[#527260]">You</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
                       <div className="mb-1.5 text-xs font-semibold text-[#564331]">
                         Table Size
                       </div>
@@ -536,7 +690,12 @@ export default function App() {
                           <button
                             key={count}
                             type="button"
-                            onClick={() => setMaxPlayers(count)}
+                            onClick={() => {
+                              setMaxPlayers(count);
+                              if (!getSeatOrderForMaxPlayers(count).includes(preferredSeat)) {
+                                setPreferredSeat(getSeatOrderForMaxPlayers(count)[0]);
+                              }
+                            }}
                             className={`rounded-xl border py-2 text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
                               maxPlayers === count
                                 ? 'border-[#16372a] bg-[#16372a] text-[#f6f1e6]'
@@ -549,13 +708,32 @@ export default function App() {
                       </div>
                     </div>
 
+                    <div className="rounded-xl border border-[#d9e3da] bg-[#f5f8f4] px-3.5 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-[#637267]">Your group code</div>
+                          <div className="mt-0.5 font-mono text-lg font-bold tracking-[.18em] text-[#173c2b]">{preferredRoomCode}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleChangeGroupCode}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#cdd9cf] bg-white px-2.5 py-2 text-xs font-semibold text-[#315b43] transition hover:bg-[#edf4ee]"
+                          title="Choose a different code for another group"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Change code
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-[#728076]">Saved on this device. Use it again with your group; change it to make a new group code.</p>
+                    </div>
+
                     <button
                       type="button"
                       disabled={!socketConnected || isBusy}
                       onClick={() => handleCreateRoom(false, false)}
                       className="w-full rounded-xl bg-[#16372a] py-3 text-sm font-semibold text-[#f6f1e6] shadow-sm hover:bg-[#1e4a38] disabled:opacity-50 transition-colors cursor-pointer"
                     >
-                      {socketConnected ? 'Create Online Room' : 'Connecting...'}
+                      {socketConnected ? 'Create room' : 'Connecting...'}
                     </button>
 
                     <button
@@ -565,7 +743,7 @@ export default function App() {
                       className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#241913]/20 bg-white py-2.5 text-xs font-semibold text-[#241913] hover:bg-[#efe9dc] disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Bot className="h-4 w-4 text-[#1f7a4c]" />
-                      Play Instantly vs Bots
+                      Play now with computer players
                     </button>
                   </div>
                 ) : (
@@ -600,7 +778,7 @@ export default function App() {
                       disabled={!socketConnected || isBusy}
                       className="w-full rounded-xl bg-[#16372a] py-3 text-sm font-semibold text-[#f6f1e6] shadow-sm hover:bg-[#1e4a38] disabled:opacity-50 transition-colors cursor-pointer"
                     >
-                      {socketConnected ? 'Join Table' : 'Connecting...'}
+                      {socketConnected ? 'Join game' : 'Connecting...'}
                     </button>
                   </form>
                 )}
@@ -612,13 +790,13 @@ export default function App() {
                 className="inline-flex items-center justify-center gap-2 text-xs font-medium text-[#d8c8a8] hover:text-[#f6f1e6] cursor-pointer"
               >
                 <Wifi className="h-3.5 w-3.5" />
-                Playing on the same Wi-Fi? View LAN address
+                Invite someone nearby
               </button>
             </div>
           </div>
 
           <footer className="absolute bottom-3 left-0 right-0 text-center text-[11px] text-[#9eb9ab]">
-            Space Roll · 1–4 Move Token · M Mute · R Local Network
+            Invite friends with a room link or code
           </footer>
         </main>
       )}
@@ -648,15 +826,24 @@ export default function App() {
                       {roomState.roomId}
                     </span>
                   </div>
+                  <p className="mt-1 text-[11px] text-[#6c5844]">Friends can join with this code or your invite link.</p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={shareRoomInvite}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#16372a] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1e4a38] cursor-pointer"
+                  >
+                    {copiedInvite ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+                    {copiedInvite ? 'Invite ready' : 'Share invite'}
+                  </button>
                   <button
                     type="button"
                     onClick={copyRoomCode}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#241913]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#241913] hover:bg-[#efe9dc] cursor-pointer"
                   >
                     {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copiedCode ? 'Copied' : 'Code'}
+                    {copiedCode ? 'Copied!' : 'Copy code'}
                   </button>
                   <button
                     type="button"
@@ -664,7 +851,7 @@ export default function App() {
                     className="inline-flex items-center gap-1 rounded-lg border border-[#241913]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#241913] hover:bg-[#efe9dc] cursor-pointer"
                   >
                     {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copiedLink ? 'Copied' : 'Link'}
+                    {copiedLink ? 'Copied!' : 'Copy link'}
                   </button>
                 </div>
               </div>
@@ -672,7 +859,7 @@ export default function App() {
               {/* Seat Roster */}
               <div className="mt-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs text-[#695542]">
-                  <span className="font-semibold">Seated Players</span>
+                  <span className="font-semibold">Choose your color before the game starts</span>
                   <span className="font-mono tabular-nums">
                     {roomState.players.length}/{roomState.maxPlayers}
                   </span>
@@ -730,15 +917,26 @@ export default function App() {
                           <Trash2 className="h-4 w-4" />
                         </button>
                       )}
-                      {isHost && !p && (
-                        <button
-                          type="button"
-                          onClick={handleAddBot}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#241913]/15 px-2 py-1 text-xs font-medium text-[#241913] hover:bg-[#efe9dc] cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Bot
-                        </button>
+                      {!p && mySeat !== null && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleChooseSeat(seat)}
+                            className="rounded-lg border border-[#1f7a4c]/20 bg-[#eff8f1] px-2 py-1 text-xs font-semibold text-[#17613a] hover:bg-[#dff0e3] cursor-pointer"
+                          >
+                            Choose
+                          </button>
+                          {isHost && (
+                            <button
+                              type="button"
+                              onClick={handleAddBot}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#241913]/15 px-2 py-1 text-xs font-medium text-[#241913] hover:bg-[#efe9dc] cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              Bot
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );
@@ -789,7 +987,7 @@ export default function App() {
 
       {/* ==================== ACTIVE GAME (PLAYING / FINISHED) ==================== */}
       {roomState && roomState.status !== 'LOBBY' && (
-        <main className="flex h-full w-full flex-col overflow-hidden px-2 py-2 sm:px-4 sm:py-2.5">
+        <main className="ludo-play-screen flex h-full w-full flex-col overflow-hidden px-2 py-2 sm:px-4 sm:py-2.5">
           {/* Ultra-slim top bar: Brand + Room Code + Utility */}
           <header className="mx-auto flex w-full max-w-[1180px] shrink-0 items-center justify-between gap-2 pb-1.5">
             <div className="flex items-center gap-2.5">
@@ -816,13 +1014,23 @@ export default function App() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setNetworkOpen(true)}
-                aria-label="Online and LAN link"
-                title="LAN / Invite (R)"
+                onClick={() => setAutoPlay((value) => !value)}
+                aria-pressed={autoPlay}
+                title="Auto Play: automatically choose a valid token after rolling"
+                className={`flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all cursor-pointer ${autoPlay ? 'bg-emerald-300 text-[#10271e] shadow-[0_0_18px_rgba(110,231,183,.24)]' : 'wood-plaque text-[#e7d7b8] hover:bg-[#1d4a38]'}`}
+              >
+                <WandSparkles className="h-4 w-4" />
+                <span className="hidden sm:inline">Auto Play {autoPlay ? 'On' : 'Off'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={shareRoomInvite}
+                aria-label="Share this game"
+                title="Share this game"
                 className="flex h-9 items-center gap-1.5 rounded-lg wood-plaque px-2.5 text-xs font-semibold text-[#fbbf24] hover:bg-[#1d4a38] cursor-pointer"
               >
-                <Wifi className="h-4 w-4" />
-                <span className="hidden sm:inline">Invite</span>
+                {copiedInvite ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                <span className="hidden sm:inline">{copiedInvite ? 'Invite ready' : 'Share'}</span>
               </button>
               <button
                 type="button"
@@ -981,6 +1189,47 @@ export default function App() {
       )}
 
       {/* Finished Podium Modal */}
+      {disconnectedTwoPlayerOpponent && roomState && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#061711]/75 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="continue-with-bot-title"
+            className="parchment-panel animate-modal-enter w-full max-w-md rounded-3xl p-6 text-[#17251e] sm:p-7"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e7f1e7] text-[#19723d]">
+              <Bot className="h-7 w-7" />
+            </div>
+            <h2 id="continue-with-bot-title" className="mt-4 text-center text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+              Your opponent left
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-[#536357]">
+              Keep playing with a computer player? It will take over their seat and keep all their pieces where they are.
+            </p>
+            <div className="mt-6 grid gap-2.5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  setIsBusy(true);
+                  handleFillDisconnectedWithBot(disconnectedTwoPlayerOpponent.seat);
+                }}
+                className="w-full rounded-xl bg-[#17663e] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-[#17663e]/20 transition hover:bg-[#0f5733] disabled:opacity-60"
+              >
+                {isBusy ? 'Starting computer player…' : 'Yes, keep playing'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLeaveRoom}
+                className="w-full rounded-xl border border-[#d7ded8] bg-white px-4 py-3 text-sm font-semibold text-[#45534a] transition hover:bg-[#f2f5f2]"
+              >
+                No, leave the game
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {roomState && roomState.status === 'FINISHED' && (
         <VictoryModal
           players={roomState.players}
@@ -991,7 +1240,7 @@ export default function App() {
         />
       )}
 
-      {/* LAN & Invite Info Modal */}
+      {/* Nearby invite options */}
       <NetworkModal
         open={networkOpen}
         roomId={roomState?.roomId ?? null}

@@ -110,13 +110,17 @@ async function bootstrap(): Promise<void> {
         maxPlayers?: number;
         fillWithBots?: boolean;
         autoStart?: boolean;
+        roomCode?: string;
+        preferredSeat?: number;
       }) => {
         const result = roomManager.createRoom(
           socket.id,
           payload?.playerName,
           payload?.maxPlayers,
           Boolean(payload?.fillWithBots),
-          Boolean(payload?.autoStart)
+          Boolean(payload?.autoStart),
+          payload?.roomCode,
+          payload?.preferredSeat
         );
         if (!result.ok) {
           socket.emit('action_error', { message: result.error });
@@ -161,6 +165,11 @@ async function bootstrap(): Promise<void> {
 
     socket.on('add_bot', (payload: { roomId?: string }) => {
       const result = roomManager.addBot(socket.id, payload?.roomId);
+      if (!result.ok) socket.emit('action_error', { message: result.error });
+    });
+
+    socket.on('choose_seat', (payload: { roomId?: string; seat?: number }) => {
+      const result = roomManager.chooseSeat(socket.id, payload?.roomId, payload?.seat);
       if (!result.ok) socket.emit('action_error', { message: result.error });
     });
 

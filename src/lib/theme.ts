@@ -16,8 +16,8 @@ export interface ColorPalette {
 
 export const PLAYER_PALETTES: Record<PlayerColor, ColorPalette> = {
   RED: {
-    primary: '#dc2626',
-    deep: '#991b1b',
+    primary: '#ff0808',
+    deep: '#a90000',
     light: '#fca5a5',
     yardBg: '#fee2e2',
     yardBorder: '#b91c1c',
@@ -29,8 +29,8 @@ export const PLAYER_PALETTES: Record<PlayerColor, ColorPalette> = {
     name: 'Red',
   },
   GREEN: {
-    primary: '#16a34a',
-    deep: '#166534',
+    primary: '#138900',
+    deep: '#075b00',
     light: '#86efac',
     yardBg: '#dcfce7',
     yardBorder: '#15803d',
@@ -42,8 +42,8 @@ export const PLAYER_PALETTES: Record<PlayerColor, ColorPalette> = {
     name: 'Green',
   },
   YELLOW: {
-    primary: '#eab308',
-    deep: '#a16207',
+    primary: '#ffe000',
+    deep: '#aa9200',
     light: '#fde047',
     yardBg: '#fef9c3',
     yardBorder: '#ca8a04',
@@ -55,8 +55,8 @@ export const PLAYER_PALETTES: Record<PlayerColor, ColorPalette> = {
     name: 'Yellow',
   },
   BLUE: {
-    primary: '#2563eb',
-    deep: '#1d4ed8',
+    primary: '#1596df',
+    deep: '#075b9c',
     light: '#93c5fd',
     yardBg: '#dbeafe',
     yardBorder: '#1d4ed8',
@@ -71,9 +71,9 @@ export const PLAYER_PALETTES: Record<PlayerColor, ColorPalette> = {
 
 export const BOARD_COLORS = {
   paper: '#ffffff',
-  paperAlt: '#f4f0e8',
-  gridLine: 'rgba(30, 24, 18, 0.28)',
-  gridStrong: 'rgba(30, 24, 18, 0.58)',
+  paperAlt: '#ffffff',
+  gridLine: '#111111',
+  gridStrong: '#111111',
   gold: '#f59e0b',
   goldBright: '#fbbf24',
   goldDark: '#b45309',

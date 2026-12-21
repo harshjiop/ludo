@@ -284,7 +284,9 @@ export class RoomManager {
     rawName: unknown,
     rawMaxPlayers: unknown,
     fillWithBots = false,
-    autoStart = false
+    autoStart = false,
+    rawRequestedRoomId?: unknown,
+    rawPreferredSeat?: unknown
   ): ManagerResult<{ roomId: string; seat: SeatIndex; reconnectToken: string; state: RoomState }> {
     if (this.rooms.size >= MAX_ROOMS) {
       this.pruneStaleRooms();
@@ -293,12 +295,21 @@ export class RoomManager {
       }
     }
 
-    this.detachSocket(socketId);
-
-    const roomId = generateRoomCode(this.rooms);
+    const requestedRoomId = typeof rawRequestedRoomId === 'string' ? normalizeRoomId(rawRequestedRoomId) : '';
+    if (rawRequestedRoomId && requestedRoomId.length !== 6) {
+      return { ok: false, error: 'Your saved group code is invalid. Please choose a new code.' };
+    }
+    if (requestedRoomId && this.rooms.has(requestedRoomId)) {
+      return { ok: false, error: 'That group code is already being used. Join that game or choose a new code.' };
+    }
+    const roomId = requestedRoomId || generateRoomCode(this.rooms);
     const maxPlayers = normalizeMaxPlayers(rawMaxPlayers);
+    const availableSeats = getSeatOrderForMaxPlayers(maxPlayers);
+    const requestedSeat = Number(rawPreferredSeat) as SeatIndex;
+    const hostSeat = availableSeats.includes(requestedSeat) ? requestedSeat : availableSeats[0];
     const playerName = sanitizePlayerName(rawName);
-    const hostSeat: SeatIndex = 0;
+
+    this.detachSocket(socketId);
 
     const hostPlayer = this.createPlayerRecord(hostSeat, playerName, socketId, false, true);
 
@@ -458,6 +469,37 @@ export class RoomManager {
     room.data.players.push(this.createPlayerRecord(openSeat, botName, null, true, false));
     this.pushLog(room.data, `${botName} took the ${COLOR_LABELS[SEAT_COLORS[openSeat]]} seat.`, SEAT_COLORS[openSeat]);
     this.broadcast(room.data);
+    return { ok: true, data: undefined };
+  }
+
+  public chooseSeat(socketId: string, rawRoomId: unknown, rawSeat: unknown): ManagerResult<undefined> {
+    const roomId = normalizeRoomId(rawRoomId);
+    const room = this.rooms.get(roomId);
+    if (!room || room.status !== 'LOBBY') {
+      return { ok: false, error: 'Choose a color before the game starts.' };
+    }
+    const membership = this.socketToRoom.get(socketId);
+    if (!membership || membership.roomId !== roomId) {
+      return { ok: false, error: 'You are not in this room.' };
+    }
+    const seat = Number(rawSeat) as SeatIndex;
+    if (!getSeatOrderForMaxPlayers(room.maxPlayers).includes(seat)) {
+      return { ok: false, error: 'That color is not available for this game.' };
+    }
+    const player = room.players.find((candidate) => candidate.seat === membership.seat);
+    if (!player) return { ok: false, error: 'Your player seat was not found.' };
+    if (seat !== player.seat && room.players.some((candidate) => candidate.seat === seat)) {
+      return { ok: false, error: 'That color has already been chosen.' };
+    }
+    if (seat === player.seat) return { ok: true, data: undefined };
+
+    const oldSeat = player.seat;
+    player.seat = seat;
+    player.color = SEAT_COLORS[seat];
+    if (room.hostSeat === oldSeat) room.hostSeat = seat;
+    this.socketToRoom.set(socketId, { roomId, seat });
+    this.pushLog(room, `${player.name} chose ${COLOR_LABELS[player.color]}.`, player.color);
+    this.broadcast(room);
     return { ok: true, data: undefined };
   }
 
@@ -651,7 +693,20 @@ export class RoomManager {
       return;
     }
 
-    // Active/finished game: replace departed human with a bot so others can finish
+    // In a head-to-head match, let the remaining player choose whether to keep
+    // playing with a bot or leave. The seat and all token progress stay intact.
+    if (room.status === 'PLAYING' && room.players.length === 2) {
+      player.socketId = null;
+      player.connected = false;
+      player.isBot = false;
+      player.disconnectDeadline = null;
+      this.ensureHostValid(room);
+      this.pushLog(room, `${player.name} left the game.`, player.color);
+      this.broadcast(room);
+      return;
+    }
+
+    // In larger matches, a bot keeps the departed player's seat and progress.
     player.socketId = null;
     player.connected = false;
     player.isBot = true;
@@ -868,7 +923,14 @@ export class RoomManager {
     if (room.status !== 'PLAYING' || room.awaitingAutoPass) return;
 
     const current = room.players.find((p) => p.seat === room.turnIndex);
-    if (!current || !current.isBot || !room.canRoll) return;
+    if (!current || !current.isBot) return;
+
+    if (!room.canRoll) {
+      if (room.lastDice !== null && room.validTokens.length > 0) {
+        this.scheduleBotMove(room, current, room.lastDice, [...room.validTokens]);
+      }
+      return;
+    }
 
     room.botTimer = setTimeout(() => {
       room.botTimer = null;

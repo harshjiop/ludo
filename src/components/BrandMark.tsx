@@ -31,7 +31,7 @@ export function BrandMark({ size = 'lg' }: { size?: 'sm' | 'lg' }) {
         </div>
         {size === 'lg' && (
           <div className="mt-1.5 text-xs tracking-wide text-[#d9c7a3]">
-            Online Rooms · Same Wi-Fi LAN
+            Roll, race, and reach home
           </div>
         )}
       </div>
