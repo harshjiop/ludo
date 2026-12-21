@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
 import { HOME_STEP, SEAT_COLORS } from '../../shared/ludoTypes.ts';
 import {
@@ -745,7 +745,7 @@ export function LudoBoard({
                       '--dy': `${dy.toFixed(1)}px`,
                       '--rot': `${(idx * 67) % 360}deg`,
                       animationDelay: `${(idx % 4) * 35}ms`,
-                    } as React.CSSProperties
+                    } as CSSProperties
                   }
                 >
                   {isStar ? (
