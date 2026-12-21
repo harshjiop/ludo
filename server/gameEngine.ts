@@ -18,6 +18,14 @@ export interface MoveOutcome {
   playerWon: boolean;
 }
 
+/**
+ * Roll a standard six-sided die using Node's cryptographic, uniformly
+ * distributed integer generator. The upper bound is exclusive, so each face
+ * from 1 through 6 has the same probability (1/6).
+ *
+ * Keep this server-side: both human and bot turns go through RoomManager's
+ * executeRoll path, so neither player type can choose or influence the result.
+ */
 export function rollServerDie(): number {
   return crypto.randomInt(1, 7);
 }
