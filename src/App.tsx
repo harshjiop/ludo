@@ -1311,7 +1311,7 @@ export default function App() {
           </div>
 
           {/* Centered Classic 4-Corner Dice Pod Tabletop */}
-          <div className="mx-auto flex min-h-0 flex-1 w-full flex-col items-center justify-center gap-2 px-1 sm:gap-3 sm:px-3">
+          <div className="mx-auto flex min-h-0 flex-1 w-full flex-col items-center justify-center gap-1 px-0 sm:gap-3 sm:px-3">
             {/* TOP DICE POD ROW — aligned directly above Red (left) & Green (right) yards */}
             <div
               className="flex shrink-0 items-center justify-between gap-2"
@@ -1353,7 +1353,7 @@ export default function App() {
             </div>
 
             {/* HUGE CENTER LUDO BOARD */}
-            <div className="my-1.5 mx-2 flex min-h-0 min-w-0 flex-1 self-stretch p-1.5 sm:my-3 sm:mx-4 sm:p-2.5">
+            <div className="my-0 mx-0 flex min-h-0 min-w-0 flex-1 self-stretch p-0 sm:my-3 sm:mx-4 sm:p-2.5">
               <div
                 ref={boardSlotRef}
                 className="flex min-h-0 min-w-0 flex-1 items-center justify-center"
