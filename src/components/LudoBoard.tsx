@@ -115,29 +115,30 @@ function truncateBoardName(name: string, max = 14): string {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
+function rotatePoint(x: number, y: number, steps: number): [number, number] {
+  const s = ((steps % 4) + 4) % 4;
+  if (s === 1) return [BOARD_SIZE - y, x];
+  if (s === 2) return [BOARD_SIZE - x, BOARD_SIZE - y];
+  if (s === 3) return [y, BOARD_SIZE - x];
+  return [x, y];
+}
+
 function renderYard(
   seat: SeatIndex,
   player: PlayerSnapshot | undefined,
   isTurn: boolean,
-  isMe: boolean,
   ambientDemo: boolean
 ) {
   const color = SEAT_COLORS[seat];
   const palette = PLAYER_PALETTES[color];
   const x = seat === 1 || seat === 2 ? 9 * CELL : 0;
   const y = seat === 2 || seat === 3 ? 9 * CELL : 0;
-  const isTop = seat === 0 || seat === 1;
   const pedestals = YARD_TOKEN_CENTERS[seat];
   const occupied = Boolean(player) || ambientDemo;
-
-  const badgeText = player
-    ? isMe ? 'You' : player.isBot ? 'Bot' : truncateBoardName(player.name, 12)
-    : ambientDemo
-    ? palette.name
-    : 'Open';
+  const yardOpacity = ambientDemo ? 1 : !occupied ? 0.42 : isTurn ? 1 : 0.72;
 
   return (
-    <g key={`yard-${seat}`} opacity={occupied ? 1 : 0.58}>
+    <g key={`yard-${seat}`} opacity={yardOpacity}>
       <rect
         x={x}
         y={y}
@@ -148,19 +149,30 @@ function renderYard(
         strokeWidth={2.5}
       />
 
-      {/* Active turn crisp animated outer highlight inside the yard */}
+      {/* Strong active turn double highlight inside the yard */}
       {isTurn && !ambientDemo && (
-        <rect
-          x={x + 5}
-          y={y + 5}
-          width={6 * CELL - 10}
-          height={6 * CELL - 10}
-          rx={8}
-          fill="none"
-          stroke="#fef08a"
-          strokeWidth={8}
-          className="animate-yard-glow"
-        />
+        <g className="animate-yard-glow">
+          <rect
+            x={x + 4}
+            y={y + 4}
+            width={6 * CELL - 8}
+            height={6 * CELL - 8}
+            rx={10}
+            fill="rgba(254, 240, 138, 0.2)"
+            stroke="#fef08a"
+            strokeWidth={11}
+          />
+          <rect
+            x={x + 14}
+            y={y + 14}
+            width={6 * CELL - 28}
+            height={6 * CELL - 28}
+            rx={14}
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={4}
+          />
+        </g>
       )}
 
       {/* Bright inner cream tray for tokens */}
@@ -171,8 +183,8 @@ function renderYard(
         height={6 * CELL - 84}
         rx={26}
         fill="#ffffff"
-        stroke={palette.deep}
-        strokeWidth={3.5}
+        stroke={isTurn && !ambientDemo ? '#f59e0b' : palette.deep}
+        strokeWidth={isTurn && !ambientDemo ? 5 : 3.5}
       />
 
       {/* 4 clear home pedestals */}
@@ -197,21 +209,63 @@ function renderYard(
           />
         </g>
       ))}
+    </g>
+  );
+}
 
-      {/* Crystal-clear corner player name label */}
+function renderYardLabel(
+  seat: SeatIndex,
+  player: PlayerSnapshot | undefined,
+  isTurn: boolean,
+  isMe: boolean,
+  ambientDemo: boolean,
+  rotationSteps: number
+) {
+  const color = SEAT_COLORS[seat];
+  const palette = PLAYER_PALETTES[color];
+  const visualSeat = ((seat + rotationSteps) % 4) as SeatIndex;
+  const x = visualSeat === 1 || visualSeat === 2 ? 9 * CELL : 0;
+  const y = visualSeat === 2 || visualSeat === 3 ? 9 * CELL : 0;
+  const isTop = visualSeat === 0 || visualSeat === 1;
+  const occupied = Boolean(player) || ambientDemo;
+
+  const badgeText = player
+    ? isMe
+      ? `You · ${truncateBoardName(player.name, 10)}`
+      : player.isBot
+      ? `${truncateBoardName(player.name, 10)}`
+      : truncateBoardName(player.name, 14)
+    : ambientDemo
+    ? palette.name
+    : 'Open';
+
+  const pillWidth = Math.min(6 * CELL - 44, Math.max(108, badgeText.length * 12 + 32));
+  const pillHeight = 28;
+  const pillCenterX = x + 3 * CELL;
+  const pillCenterY = isTop ? y + 21 : y + 6 * CELL - 21;
+
+  return (
+    <g key={`yard-label-${seat}`} opacity={occupied ? 1 : 0.7}>
+      <rect
+        x={pillCenterX - pillWidth / 2}
+        y={pillCenterY - pillHeight / 2}
+        width={pillWidth}
+        height={pillHeight}
+        rx={pillHeight / 2}
+        fill={isTurn && !ambientDemo ? '#0f172a' : 'rgba(10, 14, 18, 0.55)'}
+        stroke={isTurn && !ambientDemo ? '#f5c542' : 'rgba(255, 255, 255, 0.28)'}
+        strokeWidth={isTurn && !ambientDemo ? 2.5 : 1.5}
+      />
       <text
-        x={x + 3 * CELL}
-        y={isTop ? y + 27 : y + 6 * CELL - 14}
+        x={pillCenterX}
+        y={pillCenterY + 0.5}
         textAnchor="middle"
-        fontSize={19}
+        dominantBaseline="central"
+        fontSize={16.5}
         fontWeight={700}
         fontFamily="var(--font-sans)"
-        fill={palette.textOnPrimary}
-        stroke="#111111"
-        strokeWidth={4}
-        strokeLinejoin="round"
-        paintOrder="stroke"
-        letterSpacing="0.2"
+        fill={isTurn && !ambientDemo ? '#fde68a' : '#ffffff'}
+        letterSpacing="0.3"
       >
         {badgeText}
       </text>
@@ -398,6 +452,11 @@ export function LudoBoard({
   const containerStyle =
     sizePx && sizePx > 0 ? { width: sizePx, height: sizePx } : undefined;
 
+  // Rotate the board so the local player always sits at the bottom-left corner (visual seat 3)
+  const rotationSteps = !ambientDemo && mySeat !== null ? (3 - mySeat + 4) % 4 : 0;
+  const rotationDeg = rotationSteps * 90;
+  const boardCenter = BOARD_SIZE / 2;
+
   return (
     <div
       className="walnut-frame relative flex aspect-square items-center justify-center rounded-2xl p-1.5 sm:p-2"
@@ -447,153 +506,169 @@ export function LudoBoard({
             <stop offset="100%" stopColor="rgba(10, 8, 6, 0)" />
           </radialGradient>
         </defs>
-        {/* Clean crisp white base */}
-        <rect x={0} y={0} width={BOARD_SIZE} height={BOARD_SIZE} fill={BOARD_COLORS.paper} />
+        {/* Rotated board surface layer so current player sits at bottom-left */}
+        <g transform={rotationDeg !== 0 ? `rotate(${rotationDeg} ${boardCenter} ${boardCenter})` : undefined}>
+          {/* Clean crisp white base */}
+          <rect x={0} y={0} width={BOARD_SIZE} height={BOARD_SIZE} fill={BOARD_COLORS.paper} />
 
-        {/* 4 Home Yards with Player Labels & Active Turn Highlight */}
+          {/* 4 Home Yards with Active Turn Highlight */}
+          {([0, 1, 2, 3] as SeatIndex[]).map((seat) => {
+            const p = activePlayers.find((pl) => pl.seat === seat);
+            return renderYard(
+              seat,
+              p,
+              turnIndex === seat && p?.finishPlace === null,
+              ambientDemo
+            );
+          })}
+
+          {/* 52-square Outer Main Track */}
+          {MAIN_TRACK_COORDS.map((cell, globalIdx) => {
+            const startBg = getStartTileColor(globalIdx);
+            const isSafe = SAFE_GLOBAL_INDICES.includes(globalIdx);
+            const x = cell.col * CELL;
+            const y = cell.row * CELL;
+            const cx = x + CELL / 2;
+            const cy = y + CELL / 2;
+
+            return (
+              <g key={`track-${globalIdx}`}>
+                <rect
+                  x={x}
+                  y={y}
+                  width={CELL}
+                  height={CELL}
+                  fill={startBg ?? (globalIdx % 2 === 0 ? BOARD_COLORS.paper : BOARD_COLORS.paperAlt)}
+                  stroke={BOARD_COLORS.gridLine}
+                  strokeWidth={1.8}
+                />
+                {isSafe && (
+                  <path
+                    d={starPath(cx, cy, 19, 8.2)}
+                    fill={startBg ? '#ffffff' : '#fde68a'}
+                    stroke={startBg ? 'rgba(20, 16, 12, 0.55)' : BOARD_COLORS.goldDark}
+                    strokeWidth={2}
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {/* Colored 5-tile Home Stretch Lanes */}
+          {([0, 1, 2, 3] as SeatIndex[]).map((seat) => {
+            const palette = PLAYER_PALETTES[SEAT_COLORS[seat]];
+            return HOME_LANE_COORDS[seat].map((cell, laneIdx) => (
+              <rect
+                key={`lane-${seat}-${laneIdx}`}
+                x={cell.col * CELL}
+                y={cell.row * CELL}
+                width={CELL}
+                height={CELL}
+                fill={palette.primary}
+                stroke="#111111"
+                strokeWidth={2}
+              />
+            ));
+          })}
+
+          {/* Bold Directional Entry Arrows pointing into Home Lanes */}
+          <polygon
+            points={`${0.5 * CELL - 10},${7.5 * CELL - 12} ${0.5 * CELL + 12},${7.5 * CELL} ${0.5 * CELL - 10},${7.5 * CELL + 12}`}
+            fill={PLAYER_PALETTES.RED.primary}
+          />
+          <polygon
+            points={`${7.5 * CELL - 12},${0.5 * CELL - 10} ${7.5 * CELL + 12},${0.5 * CELL - 10} ${7.5 * CELL},${0.5 * CELL + 12}`}
+            fill={PLAYER_PALETTES.GREEN.primary}
+          />
+          <polygon
+            points={`${14.5 * CELL + 10},${7.5 * CELL - 12} ${14.5 * CELL - 12},${7.5 * CELL} ${14.5 * CELL + 10},${7.5 * CELL + 12}`}
+            fill={PLAYER_PALETTES.YELLOW.primary}
+          />
+          <polygon
+            points={`${7.5 * CELL - 12},${14.5 * CELL + 10} ${7.5 * CELL + 12},${14.5 * CELL + 10} ${7.5 * CELL},${14.5 * CELL - 12}`}
+            fill={PLAYER_PALETTES.BLUE.primary}
+          />
+
+          {/* Center Home 4-Triangle Pocket */}
+          <g>
+            <polygon
+              points={`${6 * CELL},${6 * CELL} ${6 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
+              fill={PLAYER_PALETTES.RED.primary}
+              stroke="#111111"
+              strokeWidth={2.5}
+            />
+            <polygon
+              points={`${6 * CELL},${6 * CELL} ${9 * CELL},${6 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
+              fill={PLAYER_PALETTES.GREEN.primary}
+              stroke="#111111"
+              strokeWidth={2.5}
+            />
+            <polygon
+              points={`${9 * CELL},${6 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
+              fill={PLAYER_PALETTES.YELLOW.primary}
+              stroke="#111111"
+              strokeWidth={2.5}
+            />
+            <polygon
+              points={`${6 * CELL},${9 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
+              fill={PLAYER_PALETTES.BLUE.primary}
+              stroke="#111111"
+              strokeWidth={2.5}
+            />
+            <circle
+              cx={7.5 * CELL}
+              cy={7.5 * CELL}
+              r={18}
+              fill="#ffffff"
+              stroke={BOARD_COLORS.goldDark}
+              strokeWidth={3}
+            />
+            <path
+              d={starPath(7.5 * CELL, 7.5 * CELL, 11, 4.8)}
+              fill={BOARD_COLORS.gold}
+            />
+          </g>
+
+          {/* Crisp outer grid outline */}
+          <rect
+            x={0}
+            y={0}
+            width={BOARD_SIZE}
+            height={BOARD_SIZE}
+            fill="none"
+            stroke={BOARD_COLORS.gridStrong}
+            strokeWidth={3.5}
+          />
+        </g>
+
+        {/* Upright Player Name Labels matching rotated yard corners */}
         {([0, 1, 2, 3] as SeatIndex[]).map((seat) => {
           const p = activePlayers.find((pl) => pl.seat === seat);
-          return renderYard(
+          return renderYardLabel(
             seat,
             p,
             turnIndex === seat && p?.finishPlace === null,
             mySeat === seat,
-            ambientDemo
+            ambientDemo,
+            rotationSteps
           );
         })}
 
-        {/* 52-square Outer Main Track */}
-        {MAIN_TRACK_COORDS.map((cell, globalIdx) => {
-          const startBg = getStartTileColor(globalIdx);
-          const isSafe = SAFE_GLOBAL_INDICES.includes(globalIdx);
-          const x = cell.col * CELL;
-          const y = cell.row * CELL;
-          const cx = x + CELL / 2;
-          const cy = y + CELL / 2;
-
-          return (
-            <g key={`track-${globalIdx}`}>
-              <rect
-                x={x}
-                y={y}
-                width={CELL}
-                height={CELL}
-                fill={startBg ?? (globalIdx % 2 === 0 ? BOARD_COLORS.paper : BOARD_COLORS.paperAlt)}
-                stroke={BOARD_COLORS.gridLine}
-                strokeWidth={1.8}
-              />
-              {isSafe && (
-                <path
-                  d={starPath(cx, cy, 19, 8.2)}
-                  fill={startBg ? '#ffffff' : '#fde68a'}
-                  stroke={startBg ? 'rgba(20, 16, 12, 0.55)' : BOARD_COLORS.goldDark}
-                  strokeWidth={2}
-                />
-              )}
-            </g>
-          );
-        })}
-
-        {/* Colored 5-tile Home Stretch Lanes */}
-        {([0, 1, 2, 3] as SeatIndex[]).map((seat) => {
-          const palette = PLAYER_PALETTES[SEAT_COLORS[seat]];
-          return HOME_LANE_COORDS[seat].map((cell, laneIdx) => (
-            <rect
-              key={`lane-${seat}-${laneIdx}`}
-              x={cell.col * CELL}
-              y={cell.row * CELL}
-              width={CELL}
-              height={CELL}
-              fill={palette.primary}
-              stroke="#111111"
-              strokeWidth={2}
-            />
-          ));
-        })}
-
-        {/* Bold Directional Entry Arrows pointing into Home Lanes */}
-        <polygon
-          points={`${0.5 * CELL - 10},${7.5 * CELL - 12} ${0.5 * CELL + 12},${7.5 * CELL} ${0.5 * CELL - 10},${7.5 * CELL + 12}`}
-          fill={PLAYER_PALETTES.RED.primary}
-        />
-        <polygon
-          points={`${7.5 * CELL - 12},${0.5 * CELL - 10} ${7.5 * CELL + 12},${0.5 * CELL - 10} ${7.5 * CELL},${0.5 * CELL + 12}`}
-          fill={PLAYER_PALETTES.GREEN.primary}
-        />
-        <polygon
-          points={`${14.5 * CELL + 10},${7.5 * CELL - 12} ${14.5 * CELL - 12},${7.5 * CELL} ${14.5 * CELL + 10},${7.5 * CELL + 12}`}
-          fill={PLAYER_PALETTES.YELLOW.primary}
-        />
-        <polygon
-          points={`${7.5 * CELL - 12},${14.5 * CELL + 10} ${7.5 * CELL + 12},${14.5 * CELL + 10} ${7.5 * CELL},${14.5 * CELL - 12}`}
-          fill={PLAYER_PALETTES.BLUE.primary}
-        />
-
-        {/* Center Home 4-Triangle Pocket */}
-        <g>
-          <polygon
-            points={`${6 * CELL},${6 * CELL} ${6 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
-            fill={PLAYER_PALETTES.RED.primary}
-            stroke="#111111"
-            strokeWidth={2.5}
-          />
-          <polygon
-            points={`${6 * CELL},${6 * CELL} ${9 * CELL},${6 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
-            fill={PLAYER_PALETTES.GREEN.primary}
-            stroke="#111111"
-            strokeWidth={2.5}
-          />
-          <polygon
-            points={`${9 * CELL},${6 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
-            fill={PLAYER_PALETTES.YELLOW.primary}
-            stroke="#111111"
-            strokeWidth={2.5}
-          />
-          <polygon
-            points={`${6 * CELL},${9 * CELL} ${9 * CELL},${9 * CELL} ${7.5 * CELL},${7.5 * CELL}`}
-            fill={PLAYER_PALETTES.BLUE.primary}
-            stroke="#111111"
-            strokeWidth={2.5}
-          />
-          <circle
-            cx={7.5 * CELL}
-            cy={7.5 * CELL}
-            r={18}
-            fill="#ffffff"
-            stroke={BOARD_COLORS.goldDark}
-            strokeWidth={3}
-          />
-          <path
-            d={starPath(7.5 * CELL, 7.5 * CELL, 11, 4.8)}
-            fill={BOARD_COLORS.gold}
-          />
-        </g>
-
-        {/* Crisp outer grid outline */}
-        <rect
-          x={0}
-          y={0}
-          width={BOARD_SIZE}
-          height={BOARD_SIZE}
-          fill="none"
-          stroke={BOARD_COLORS.gridStrong}
-          strokeWidth={3.5}
-        />
-
-        {/* High-visibility 3D Sculpted Enamel Gotis / Tokens */}
+        {/* High-visibility 3D Sculpted Enamel Gotis / Tokens (always upright) */}
         {tokenRenderList.map((tok) => {
           const palette = PLAYER_PALETTES[tok.color];
           const baseRadius = tok.relStep >= HOME_STEP ? 16 : 24.5;
           const r = baseRadius * tok.scale;
           const hopKey = hoppingTokens[tok.key] ?? 0;
           const isCaptureTraversal = capturingTokens[tok.key] ?? false;
+          const [drawX, drawY] = rotatePoint(tok.x, tok.y, rotationSteps);
 
           return (
             <g
               key={tok.key}
               className={`token-position ${tok.isMovable ? 'token-movable' : ''}`}
               style={{
-                transform: `translate(${tok.x}px, ${tok.y}px)`,
+                transform: `translate(${drawX}px, ${drawY}px)`,
                 transitionDuration: isCaptureTraversal ? '36ms' : undefined,
               }}
               onClick={tok.isMovable ? () => onSelectToken(tok.tokenIndex) : undefined}
