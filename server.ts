@@ -100,6 +100,10 @@ async function bootstrap(): Promise<void> {
     emitDiceRolled: (roomId, payload) => {
       io.to(roomId).emit('dice_rolled', payload);
     },
+    emitRoomClosed: (roomId) => {
+      io.to(roomId).emit('room_closed');
+      io.in(roomId).socketsLeave(roomId);
+    },
   });
 
   io.on('connection', (socket) => {
