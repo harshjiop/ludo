@@ -209,17 +209,6 @@ export default function App() {
 
       if (next.eventSeq !== prevEventSeqRef.current) {
         prevEventSeqRef.current = next.eventSeq;
-        if (next.lastMove) {
-          if (next.lastMove.capturedSeats.length > 0) {
-            soundEngine.capture();
-          } else if (next.lastMove.finished) {
-            soundEngine.reachHome();
-          } else if (next.lastMove.from === -1) {
-            soundEngine.unlock();
-          } else {
-            soundEngine.step();
-          }
-        }
         if (next.status === 'FINISHED') {
           soundEngine.victory();
         } else if (
@@ -313,6 +302,7 @@ export default function App() {
 
   const handleRollDice = useCallback(() => {
     if (!roomState || !canIRoll) return;
+    soundEngine.activate();
     socketRef.current?.emit('roll_dice', { roomId: roomState.roomId });
   }, [roomState, canIRoll]);
 
@@ -320,6 +310,7 @@ export default function App() {
     (tokenIndex: number) => {
       if (!roomState || !canISelectToken) return;
       if (!roomState.validTokens.includes(tokenIndex)) return;
+      soundEngine.activate();
       socketRef.current?.emit('move_token', { roomId: roomState.roomId, tokenIndex });
     },
     [roomState, canISelectToken]

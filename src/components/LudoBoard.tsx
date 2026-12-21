@@ -10,6 +10,7 @@ import {
   YARD_TOKEN_CENTERS,
 } from '../../shared/boardMap.ts';
 import { BOARD_COLORS, PLAYER_PALETTES } from '../lib/theme.ts';
+import { soundEngine } from '../lib/sound.ts';
 
 interface LudoBoardProps {
   players: readonly PlayerSnapshot[];
@@ -356,6 +357,7 @@ export function LudoBoard({
           const next = isCaptured
             ? tick <= previous ? previous - tick : -1
             : count > 1 && step > previous ? previous + tick : step;
+          if (!ambientDemo) soundEngine.step(isCaptured);
           setShownSteps((current) => ({ ...current, [key]: next }));
           setHoppingTokens((current) => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
           if (isCaptured && tick >= count) {

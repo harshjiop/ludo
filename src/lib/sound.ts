@@ -15,6 +15,10 @@ class SoundEngine {
     return this.muted;
   }
 
+  public activate(): void {
+    this.ensureContext();
+  }
+
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
@@ -66,8 +70,8 @@ class SoundEngine {
     this.tone(150, 0.09, 'sine', 0.09, 0.31, 95);
   }
 
-  public step(): void {
-    this.tone(520, 0.075, 'triangle', 0.07, 0, 380);
+  public step(rapid = false): void {
+    this.tone(520, rapid ? 0.032 : 0.075, 'triangle', rapid ? 0.035 : 0.07, 0, 380);
   }
 
   public unlock(): void {
