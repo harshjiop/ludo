@@ -349,11 +349,9 @@ export function LudoBoard({
   for (const group of buckets.values()) {
     const offsets = getStackOffsets(group.length);
     const scale = group.length > 1 ? 0.78 : 1;
-    const sorted = [...group].sort((a, b) => {
-      const aMine = a.seat === turnIndex ? 1 : 0;
-      const bMine = b.seat === turnIndex ? 1 : 0;
-      return aMine - bMine;
-    });
+    // Keep the stack order fixed across turns so changing the active player
+    // never shifts other tokens that happen to share a square.
+    const sorted = [...group];
     sorted.forEach((item, idx) => {
         const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
         const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
