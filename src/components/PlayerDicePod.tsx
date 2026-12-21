@@ -119,7 +119,7 @@ export function PlayerDicePod({
 
   if (!player) {
     // Keep corner alignment symmetric for 2- or 3-player matches
-    return <div className="h-[64px] sm:h-[74px]" aria-hidden="true" />;
+    return <div className="h-[58px] sm:h-[74px]" aria-hidden="true" />;
   }
 
   const color = SEAT_COLORS[seat];
@@ -153,7 +153,10 @@ export function PlayerDicePod({
 
   const pinBlock = (
     <div className="flex flex-col items-center justify-center shrink-0">
-      <PawnPinIcon fill={palette.primary} deep={palette.deep} size={diceSizePx >= 56 ? 40 : 34} />
+      <PawnPinIcon fill={palette.primary} deep={palette.deep} size={diceSizePx >= 52 ? 36 : 28} />
+      <span className="mt-0.5 max-w-[44px] truncate text-[9px] font-bold leading-none text-[#292524] sm:hidden">
+        {isMe ? 'You' : player.name}
+      </span>
     </div>
   );
 
@@ -237,7 +240,7 @@ export function PlayerDicePod({
 
   return (
     <div
-      className={`flex items-center gap-2 ${
+      className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${
         side === 'left' ? 'justify-start' : 'justify-end'
       }`}
     >
@@ -246,9 +249,9 @@ export function PlayerDicePod({
 
       <div
         className={[
-          'flex items-center gap-2 sm:gap-2.5 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2 transition-all duration-150',
+          'flex min-w-0 items-center gap-1.5 sm:gap-2.5 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2',
           isActiveHighlight ? 'dice-pod-active' : 'dice-pod opacity-90',
-          canRollHere ? 'cursor-pointer' : '',
+          canRollHere ? 'cursor-pointer hover:-translate-y-0.5' : '',
         ].join(' ')}
         onClick={canRollHere ? onRoll : undefined}
         role={canRollHere ? 'button' : undefined}

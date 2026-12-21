@@ -12,34 +12,34 @@ interface DiceCubeProps {
 const PIP_MAP: Record<number, Array<[number, number]>> = {
   1: [[50, 50]],
   2: [
-    [28, 28],
-    [72, 72],
+    [27, 27],
+    [73, 73],
   ],
   3: [
-    [28, 28],
+    [27, 27],
     [50, 50],
-    [72, 72],
+    [73, 73],
   ],
   4: [
-    [28, 28],
-    [72, 28],
-    [28, 72],
-    [72, 72],
+    [27, 27],
+    [73, 27],
+    [27, 73],
+    [73, 73],
   ],
   5: [
-    [28, 28],
-    [72, 28],
+    [27, 27],
+    [73, 27],
     [50, 50],
-    [28, 72],
-    [72, 72],
+    [27, 73],
+    [73, 73],
   ],
   6: [
-    [28, 22],
-    [72, 22],
-    [28, 50],
-    [72, 50],
-    [28, 78],
-    [72, 78],
+    [27, 22],
+    [73, 22],
+    [27, 50],
+    [73, 50],
+    [27, 78],
+    [73, 78],
   ],
 };
 
@@ -57,16 +57,45 @@ const TARGET_ROTATION: Record<number, { x: number; y: number }> = {
 
 function FacePips({ face }: { face: number }) {
   const pips = PIP_MAP[face] ?? [];
+  const isAccent = face === 1 || face === 6;
+  const r = face === 1 ? 14 : 9.8;
+
   return (
-    <svg viewBox="0 0 100 100" className="h-[88%] w-[88%]" aria-hidden="true">
+    <svg viewBox="0 0 100 100" className="relative z-10 h-[86%] w-[86%]" aria-hidden="true">
+      <defs>
+        <radialGradient id={`pip-red-${face}`} cx="38%" cy="32%" r="72%">
+          <stop offset="0%" stopColor="#ff5f56" />
+          <stop offset="42%" stopColor="#dc2626" />
+          <stop offset="100%" stopColor="#7f1d1d" />
+        </radialGradient>
+        <radialGradient id={`pip-dark-${face}`} cx="38%" cy="32%" r="72%">
+          <stop offset="0%" stopColor="#4b4238" />
+          <stop offset="45%" stopColor="#1e1712" />
+          <stop offset="100%" stopColor="#050403" />
+        </radialGradient>
+      </defs>
       {pips.map(([cx, cy], idx) => (
-        <circle
-          key={idx}
-          cx={cx}
-          cy={cy}
-          r={face === 1 ? 13.5 : 9.8}
-          fill={face === 1 || face === 6 ? '#dc2626' : '#1b140e'}
-        />
+        <g key={idx}>
+          {/* Subtle recessed rim highlight below each pip */}
+          <circle cx={cx} cy={cy + 1.4} r={r + 0.9} fill="rgba(255, 255, 255, 0.78)" />
+          {/* Dark recessed inner rim */}
+          <circle cx={cx} cy={cy} r={r + 0.8} fill="rgba(30, 20, 10, 0.24)" />
+          {/* Glossy enamel pip core */}
+          <circle
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill={isAccent ? `url(#pip-red-${face})` : `url(#pip-dark-${face})`}
+          />
+          {/* Crisp specular glint inside pip */}
+          <ellipse
+            cx={cx - r * 0.28}
+            cy={cy - r * 0.3}
+            rx={r * 0.24}
+            ry={r * 0.16}
+            fill="rgba(255, 255, 255, 0.42)"
+          />
+        </g>
       ))}
     </svg>
   );
@@ -97,14 +126,14 @@ export function DiceCube({
     }
 
     const prev = rotRef.current;
-    // Add 2 full forward revolutions + exact target face alignment
+    // Weighty multi-axis 3D tumble (2 full X spins + 2 full Y spins) landing cleanly on the target face
     const nextX = Math.ceil((prev.x + 720) / 360) * 360 + base.x;
-    const nextY = Math.ceil((prev.y + 360) / 360) * 360 + base.y;
+    const nextY = Math.ceil((prev.y + 720) / 360) * 360 + base.y;
     rotRef.current = { x: nextX, y: nextY };
     setRotation({ x: nextX, y: nextY });
 
     setHopping(true);
-    const timer = window.setTimeout(() => setHopping(false), 700);
+    const timer = window.setTimeout(() => setHopping(false), 1120);
     return () => window.clearTimeout(timer);
   }, [rollingSeq, value]);
 
@@ -123,8 +152,8 @@ export function DiceCube({
           : 'cursor-default',
       ].join(' ')}
       style={{
-        width: sizePx + 4,
-        height: sizePx + 4,
+        width: sizePx + 6,
+        height: sizePx + 6,
       }}
     >
       {/* Subtle ready glow ring when clickable */}
@@ -134,14 +163,23 @@ export function DiceCube({
           className="pointer-events-none absolute -inset-1 rounded-[14px] border-2 animate-yard-glow"
           style={{
             borderColor: accentColor,
-            boxShadow: `0 0 12px ${accentColor}66`,
+            boxShadow: `0 0 14px ${accentColor}77`,
           }}
         />
       )}
 
+      {/* Ground contact shadow underneath the 3D die */}
+      <span
+        aria-hidden="true"
+        className={[
+          'pointer-events-none absolute left-1/2 -bottom-0.5 h-2 w-[78%] -translate-x-1/2 rounded-full bg-black/30 blur-[3px]',
+          hopping ? 'animate-dice-shadow' : '',
+        ].join(' ')}
+      />
+
       <div
         className={[
-          'flex h-full w-full items-center justify-center',
+          'relative flex h-full w-full items-center justify-center',
           hopping ? 'animate-dice-hop' : canRoll ? 'animate-die-ready' : '',
         ].join(' ')}
       >
@@ -155,26 +193,32 @@ export function DiceCube({
         >
           {/* Face 1 (Front) */}
           <div className="dice-face" style={{ transform: `rotateY(0deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={1} />
           </div>
           {/* Face 6 (Back) */}
           <div className="dice-face" style={{ transform: `rotateY(180deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={6} />
           </div>
           {/* Face 3 (Right) */}
           <div className="dice-face" style={{ transform: `rotateY(90deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={3} />
           </div>
           {/* Face 4 (Left) */}
           <div className="dice-face" style={{ transform: `rotateY(-90deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={4} />
           </div>
           {/* Face 2 (Top) */}
           <div className="dice-face" style={{ transform: `rotateX(90deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={2} />
           </div>
           {/* Face 5 (Bottom) */}
           <div className="dice-face" style={{ transform: `rotateX(-90deg) translateZ(${half}px)` }}>
+            <span className="dice-face-gloss" aria-hidden="true" />
             <FacePips face={5} />
           </div>
         </div>

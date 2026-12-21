@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Trophy } from 'lucide-react';
 import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
 import { HOME_STEP } from '../../shared/ludoTypes.ts';
@@ -19,6 +20,22 @@ function ordinalLabel(place: number): string {
   return `${place}th`;
 }
 
+const CONFETTI_COLORS = ['#fbbf24', '#ef4444', '#22c55e', '#3b82f6', '#f472b6', '#ffffff', '#34d399'];
+
+const BLAST_BURSTS = Array.from({ length: 34 }).map((_, i) => {
+  const angle = (Math.PI * 2 * i) / 34 + (i % 3) * 0.08;
+  const dist = 120 + (i % 5) * 48;
+  return {
+    id: i,
+    dx: Math.cos(angle) * dist,
+    dy: Math.sin(angle) * dist - 20,
+    rot: (i * 53) % 360,
+    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+    delay: (i % 6) * 65,
+    shape: i % 3 === 0 ? 'circle' : i % 2 === 0 ? 'rect' : 'ribbon',
+  };
+});
+
 export function VictoryModal({
   players,
   winnerOrder,
@@ -34,15 +51,39 @@ export function VictoryModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/62 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/68 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="victory-title"
     >
-      <div className="parchment-panel animate-modal-enter w-full max-w-md rounded-2xl p-6 text-[#241913]">
+      {/* Celebratory confetti & firework blast radiating behind the podium card */}
+      <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden" aria-hidden="true">
+        <span className="victory-shockwave" />
+        <span className="victory-shockwave victory-shockwave-delayed" />
+        {BLAST_BURSTS.map((p) => (
+          <span
+            key={p.id}
+            className="victory-confetti"
+            style={
+              {
+                backgroundColor: p.color,
+                width: p.shape === 'ribbon' ? '14px' : p.shape === 'rect' ? '10px' : '9px',
+                height: p.shape === 'ribbon' ? '5px' : p.shape === 'rect' ? '10px' : '9px',
+                borderRadius: p.shape === 'circle' ? '9999px' : '2px',
+                '--vx': `${p.dx.toFixed(1)}px`,
+                '--vy': `${p.dy.toFixed(1)}px`,
+                '--vrot': `${p.rot}deg`,
+                animationDelay: `${p.delay}ms`,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </div>
+
+      <div className="parchment-panel animate-modal-enter relative z-10 w-full max-w-md rounded-3xl p-6 text-[#241913]">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#16372a] text-[#ebba56] shadow-md">
-            <Trophy className="h-7 w-7" />
+          <div className="animate-trophy-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1f563e] to-[#0f3425] text-[#f6ca5d] shadow-[0_12px_28px_rgba(15,52,37,0.4)] ring-4 ring-[#fbbf24]/35">
+            <Trophy className="h-8 w-8" />
           </div>
           <h2
             id="victory-title"
