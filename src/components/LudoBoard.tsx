@@ -316,6 +316,7 @@ export function LudoBoard({
   const activePlayers = ambientDemo ? DEMO_PLAYERS : players;
   const [shownSteps, setShownSteps] = useState<Record<string, number>>({});
   const [hoppingTokens, setHoppingTokens] = useState<Record<string, number>>({});
+  const [movingTokens, setMovingTokens] = useState<Record<string, boolean>>({});
   const [capturingTokens, setCapturingTokens] = useState<Record<string, boolean>>({});
   const [blastEvent, setBlastEvent] = useState<{ id: number; color: string; accent: string } | null>(null);
   const priorStepsRef = useRef<Record<string, number>>({});
@@ -349,6 +350,7 @@ export function LudoBoard({
           setCapturingTokens((current) => ({ ...current, [key]: true }));
         }
         let tick = 0;
+        setMovingTokens((current) => ({ ...current, [key]: true }));
         const advance = () => {
           tick += 1;
           const next = isCaptured
@@ -378,6 +380,12 @@ export function LudoBoard({
 
           if (tick < count) {
             timersRef.current.push(window.setTimeout(advance, isCaptured ? 36 : 210));
+          } else {
+            timersRef.current.push(
+              window.setTimeout(() => {
+                setMovingTokens((current) => ({ ...current, [key]: false }));
+              }, isCaptured ? 120 : 280)
+            );
           }
         };
         timersRef.current.push(window.setTimeout(advance, isCaptured ? captureDelay : 110));
@@ -397,6 +405,8 @@ export function LudoBoard({
     y: number;
     scale: number;
     isMovable: boolean;
+    isReadyForAll: boolean;
+    isMoving: boolean;
   }> = [];
 
   const buckets = new Map<string, Array<{ seat: SeatIndex; tokenIndex: number; relStep: number }>>();
@@ -416,7 +426,7 @@ export function LudoBoard({
 
   for (const group of buckets.values()) {
     const offsets = getStackOffsets(group.length);
-    const scale = group.length > 1 ? 0.78 : 1;
+    const scale = group.length > 1 ? 1 / Math.sqrt(group.length) : 1;
     // Keep the stack order fixed across turns so changing the active player
     // never shifts other tokens that happen to share a square.
     const sorted = [...group];
@@ -425,15 +435,19 @@ export function LudoBoard({
         const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
       const [ox, oy] = offsets[idx] ?? [0, 0];
       const isTurnOwner = item.seat === turnIndex;
-      const isMovable =
+      const key = `${item.seat}-${item.tokenIndex}`;
+      const isReadyForAll =
         !ambientDemo &&
-        canSelectToken &&
-        item.seat === mySeat &&
         isTurnOwner &&
         validTokens.includes(item.tokenIndex);
+      const isMovable =
+        isReadyForAll &&
+        canSelectToken &&
+        item.seat === mySeat;
+      const isMoving = Boolean(movingTokens[key]);
 
       tokenRenderList.push({
-        key: `${item.seat}-${item.tokenIndex}`,
+        key,
         seat: item.seat,
         tokenIndex: item.tokenIndex,
         color: SEAT_COLORS[item.seat],
@@ -442,12 +456,18 @@ export function LudoBoard({
         y: center.row * CELL + oy,
         scale,
         isMovable,
+        isReadyForAll,
+        isMoving,
       });
     });
   }
 
-  // Paint movable tokens last so they sit clearly on top
-  tokenRenderList.sort((a, b) => (a.isMovable ? 1 : 0) - (b.isMovable ? 1 : 0));
+  // Paint moving & active/ready tokens last so every user sees them clearly on top
+  tokenRenderList.sort((a, b) => {
+    const aScore = (a.isMoving ? 4 : 0) + (a.isMovable ? 2 : 0) + (a.isReadyForAll ? 1 : 0);
+    const bScore = (b.isMoving ? 4 : 0) + (b.isMovable ? 2 : 0) + (b.isReadyForAll ? 1 : 0);
+    return aScore - bScore;
+  });
 
   const containerStyle =
     sizePx && sizePx > 0 ? { width: sizePx, height: sizePx } : undefined;
@@ -658,9 +678,13 @@ export function LudoBoard({
         {tokenRenderList.map((tok) => {
           const palette = PLAYER_PALETTES[tok.color];
           const baseRadius = tok.relStep >= HOME_STEP ? 16 : 24.5;
-          const r = baseRadius * tok.scale;
+          const waitingInactiveScale = tok.relStep === -1 && tok.seat !== turnIndex && !tok.isMoving ? 0.88 : 1;
+          // Keep ready tokens steady; give only the token that is moving a small size lift.
+          const highlightBoost = tok.isMoving ? 1.12 : 1;
+          const r = baseRadius * highlightBoost * waitingInactiveScale;
           const hopKey = hoppingTokens[tok.key] ?? 0;
           const isCaptureTraversal = capturingTokens[tok.key] ?? false;
+          const isHighlighted = tok.isReadyForAll || tok.isMoving;
           const [drawX, drawY] = rotatePoint(tok.x, tok.y, rotationSteps);
 
           return (
@@ -668,7 +692,7 @@ export function LudoBoard({
               key={tok.key}
               className={`token-position ${tok.isMovable ? 'token-movable' : ''}`}
               style={{
-                transform: `translate(${drawX}px, ${drawY}px)`,
+                transform: `translate(${drawX}px, ${drawY}px) scale(${tok.scale})`,
                 transitionDuration: isCaptureTraversal ? '36ms' : undefined,
               }}
               onClick={tok.isMovable ? () => onSelectToken(tok.tokenIndex) : undefined}
@@ -691,30 +715,30 @@ export function LudoBoard({
               }
             >
               {/* Generous invisible tap target for effortless mobile & mouse clicks */}
-              {tok.isMovable && <circle cx={0} cy={0} r={34} fill="transparent" />}
+              {tok.isMovable && <circle cx={0} cy={0} r={36} fill="transparent" />}
 
-              {/* Small raised circular base to keep each goti upright and centered */}
+              {/* Small raised circular base highlighted in dark token color when ready or moving */}
               <circle
                 cx={0}
                 cy={2}
-                r={r * 0.86}
+                r={r * 0.88}
                 fill={palette.deep}
-                opacity={0.35}
+                opacity={isHighlighted ? 0.6 : 0.35}
               />
               <circle
                 cx={0}
                 cy={0}
-                r={r * 0.86}
-                fill={palette.yardBg}
-                stroke={palette.deep}
-                strokeWidth={2.6}
+                r={r * 0.88}
+                fill={isHighlighted ? palette.deep : palette.yardBg}
+                stroke={isHighlighted ? '#ffffff' : palette.deep}
+                strokeWidth={isHighlighted ? 3 : 2.6}
               />
               <circle
                 cx={0}
                 cy={0}
                 r={r * 0.68}
                 fill="none"
-                stroke="rgba(255,255,255,0.72)"
+                stroke={isHighlighted ? palette.light : 'rgba(255,255,255,0.72)'}
                 strokeWidth={1.8}
               />
 
@@ -734,17 +758,29 @@ export function LudoBoard({
                   style={isCaptureTraversal ? { animationDuration: '42ms' } : undefined}
                 >
                 <g className="token-piece">
-                  {/* Animated golden selection halo for legal movable tokens */}
-                  {tok.isMovable && (
-                    <circle
-                      cx={0}
-                      cy={-r * 0.42}
-                      r={r + 8.5}
-                      fill="none"
-                      stroke="#fbbf24"
-                      strokeWidth={5}
-                      className="animate-token-ring"
-                    />
+                  {/* Bold pulsing dark-color ring visible to ALL users when ready or moving */}
+                  {isHighlighted && (
+                    <>
+                      <circle
+                        cx={0}
+                        cy={-r * 0.42}
+                        r={r + 10}
+                        fill={palette.deep}
+                        fillOpacity={tok.isMoving ? 0.24 : 0.16}
+                        stroke={palette.deep}
+                        strokeWidth={tok.isMoving ? 7 : 6}
+                        className="animate-token-ring"
+                      />
+                      <circle
+                        cx={0}
+                        cy={-r * 0.42}
+                        r={r + 4.5}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth={2.5}
+                        className="animate-token-ring"
+                      />
+                    </>
                   )}
                   {/* Thick 3D base pedestal rim for depth */}
                   <path
