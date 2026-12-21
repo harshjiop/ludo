@@ -122,7 +122,6 @@ export default function App() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
-  const autoRollKeyRef = useRef('');
   const autoMoveKeyRef = useRef('');
 
   // Title Screen form state
@@ -314,17 +313,8 @@ export default function App() {
 
   const handleRollDice = useCallback(() => {
     if (!roomState || !canIRoll) return;
-    autoRollKeyRef.current = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}`;
     socketRef.current?.emit('roll_dice', { roomId: roomState.roomId });
-  }, [roomState, canIRoll, mySeat]);
-
-  useEffect(() => {
-    if (!roomState || !canIRoll) return;
-    const key = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}`;
-    if (autoRollKeyRef.current === key) return;
-    const timer = window.setTimeout(handleRollDice, 1000);
-    return () => window.clearTimeout(timer);
-  }, [roomState, canIRoll, mySeat, handleRollDice]);
+  }, [roomState, canIRoll]);
 
   const handleMoveToken = useCallback(
     (tokenIndex: number) => {
@@ -336,13 +326,15 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!autoPlay || !roomState || !canISelectToken || roomState.validTokens.length === 0) return;
+    if (!roomState || !canISelectToken || roomState.validTokens.length === 0) return;
+    const moveAutomatically = autoPlay || roomState.validTokens.length === 1;
+    if (!moveAutomatically) return;
     const key = `${roomState.roomId}:${roomState.eventSeq}:${mySeat}:${roomState.validTokens.join(',')}`;
     if (autoMoveKeyRef.current === key) return;
     const timer = window.setTimeout(() => {
       autoMoveKeyRef.current = key;
       handleMoveToken(roomState.validTokens[0]);
-    }, 650);
+    }, autoPlay ? 650 : 300);
     return () => window.clearTimeout(timer);
   }, [autoPlay, roomState, canISelectToken, mySeat, handleMoveToken]);
 
@@ -370,7 +362,7 @@ export default function App() {
 
       if (!roomState || roomState.status !== 'PLAYING') return;
 
-      if ((e.key === ' ' || e.key === 'Enter') && canIRoll) {
+      if (e.code === 'Space' && canIRoll) {
         e.preventDefault();
         handleRollDice();
         return;
@@ -1328,6 +1320,7 @@ export default function App() {
                 canRollHere={canIRoll && mySeat === 0}
                 canSelectTokenHere={canISelectToken && mySeat === 0}
                 awaitingAutoPass={roomState.awaitingAutoPass}
+                isWaitingForRoll={roomState.canRoll}
                 isHostViewer={isHost}
                 diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
                 onRoll={handleRollDice}
@@ -1345,6 +1338,7 @@ export default function App() {
                 canRollHere={canIRoll && mySeat === 1}
                 canSelectTokenHere={canISelectToken && mySeat === 1}
                 awaitingAutoPass={roomState.awaitingAutoPass}
+                isWaitingForRoll={roomState.canRoll}
                 isHostViewer={isHost}
                 diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
                 onRoll={handleRollDice}
@@ -1365,6 +1359,7 @@ export default function App() {
                   validTokens={roomState.validTokens}
                   canSelectToken={canISelectToken}
                   onSelectToken={handleMoveToken}
+                  lastMove={roomState.lastMove}
                   sizePx={boardPx}
                 />
               </div>
@@ -1386,6 +1381,7 @@ export default function App() {
                 canRollHere={canIRoll && mySeat === 3}
                 canSelectTokenHere={canISelectToken && mySeat === 3}
                 awaitingAutoPass={roomState.awaitingAutoPass}
+                isWaitingForRoll={roomState.canRoll}
                 isHostViewer={isHost}
                 diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
                 onRoll={handleRollDice}
@@ -1403,6 +1399,7 @@ export default function App() {
                 canRollHere={canIRoll && mySeat === 2}
                 canSelectTokenHere={canISelectToken && mySeat === 2}
                 awaitingAutoPass={roomState.awaitingAutoPass}
+                isWaitingForRoll={roomState.canRoll}
                 isHostViewer={isHost}
                 diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
                 onRoll={handleRollDice}

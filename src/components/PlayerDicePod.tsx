@@ -16,6 +16,7 @@ interface PlayerDicePodProps {
   canRollHere: boolean;
   canSelectTokenHere: boolean;
   awaitingAutoPass: boolean;
+  isWaitingForRoll: boolean;
   isHostViewer: boolean;
   diceSizePx: number;
   onRoll: () => void;
@@ -96,6 +97,7 @@ export function PlayerDicePod({
   canRollHere,
   canSelectTokenHere,
   awaitingAutoPass,
+  isWaitingForRoll,
   isHostViewer,
   diceSizePx,
   onRoll,
@@ -143,13 +145,15 @@ export function PlayerDicePod({
   } else if (isCurrentTurn) {
     if (awaitingAutoPass) statusText = 'Passing...';
     else if (player.isBot) statusText = 'Rolling...';
+    else if (isWaitingForRoll) statusText = 'Tap die to roll';
     else statusText = 'Their turn';
   } else if (!player.connected && !player.isBot) {
     statusText = secondsLeft !== null ? `Offline ${secondsLeft}s` : 'Offline';
   }
 
   const isActiveHighlight = isCurrentTurn && player.finishPlace === null;
-  const showTurnArrow = isActiveHighlight && canRollHere;
+  const showTurnArrow =
+    isActiveHighlight && isWaitingForRoll && player.connected && !player.isBot;
 
   const pinBlock = (
     <div className="flex flex-col items-center justify-center shrink-0">
@@ -251,22 +255,7 @@ export function PlayerDicePod({
         className={[
           'flex min-w-0 items-center gap-1.5 sm:gap-2.5 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2',
           isActiveHighlight ? 'dice-pod-active' : 'dice-pod opacity-90',
-          canRollHere ? 'cursor-pointer hover:-translate-y-0.5' : '',
         ].join(' ')}
-        onClick={canRollHere ? onRoll : undefined}
-        role={canRollHere ? 'button' : undefined}
-        tabIndex={canRollHere ? 0 : undefined}
-        aria-label={canRollHere ? `${player.name}: roll dice` : `${player.name}`}
-        onKeyDown={
-          canRollHere
-            ? (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onRoll();
-                }
-              }
-            : undefined
-        }
       >
         {side === 'left' ? (
           <>
