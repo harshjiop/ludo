@@ -277,11 +277,18 @@ export function LudoBoard({
         }
         if (previous === step) return;
         priorStepsRef.current[key] = step;
-        const count = step > previous && previous >= 0 ? step - previous : 1;
+        const isCaptured = step === -1 && previous >= 0;
+        const count = isCaptured
+          ? previous + 1
+          : step > previous && previous >= 0
+            ? step - previous
+            : 1;
         let tick = 0;
         const advance = () => {
           tick += 1;
-          const next = count > 1 && step > previous ? previous + tick : step;
+          const next = isCaptured
+            ? tick <= previous ? previous - tick : -1
+            : count > 1 && step > previous ? previous + tick : step;
           setShownSteps((current) => ({ ...current, [key]: next }));
           setHoppingTokens((current) => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
 
@@ -302,10 +309,10 @@ export function LudoBoard({
           }
 
           if (tick < count) {
-            timersRef.current.push(window.setTimeout(advance, 210));
+            timersRef.current.push(window.setTimeout(advance, isCaptured ? 240 : 210));
           }
         };
-        timersRef.current.push(window.setTimeout(advance, 110));
+        timersRef.current.push(window.setTimeout(advance, isCaptured ? 130 : 110));
       });
     }
   }, [activePlayers, ambientDemo]);
