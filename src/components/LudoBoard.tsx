@@ -618,20 +618,46 @@ export function LudoBoard({
               {/* Generous invisible tap target for effortless mobile & mouse clicks */}
               {tok.isMovable && <circle cx={0} cy={0} r={34} fill="transparent" />}
 
-              {/* Ground contact shadow that stays anchored while the goti hops */}
-              <ellipse
-                cx={2}
-                cy={r * 1.1}
-                rx={r * 1.02}
-                ry={r * 0.42}
-                fill="url(#goti-shadow)"
+              {/* Small raised circular base to keep each goti upright and centered */}
+              <circle
+                cx={0}
+                cy={2}
+                r={r * 0.86}
+                fill={palette.deep}
+                opacity={0.35}
+              />
+              <circle
+                cx={0}
+                cy={0}
+                r={r * 0.86}
+                fill={palette.yardBg}
+                stroke={palette.deep}
+                strokeWidth={2.6}
+              />
+              <circle
+                cx={0}
+                cy={0}
+                r={r * 0.68}
+                fill="none"
+                stroke="rgba(255,255,255,0.72)"
+                strokeWidth={1.8}
               />
 
-              <g
-                key={hopKey}
-                className={hopKey > 0 ? 'animate-token-hop' : undefined}
-                style={isCaptureTraversal ? { animationDuration: '42ms' } : undefined}
-              >
+              <g transform={`translate(0 ${-r * 1.24})`}>
+                {/* Ground contact shadow stays behind the tip at the cell center */}
+                <ellipse
+                  cx={2}
+                  cy={r * 1.1}
+                  rx={r * 1.02}
+                  ry={r * 0.42}
+                  fill="url(#goti-shadow)"
+                />
+
+                <g
+                  key={hopKey}
+                  className={hopKey > 0 ? 'animate-token-hop' : undefined}
+                  style={isCaptureTraversal ? { animationDuration: '42ms' } : undefined}
+                >
                 <g className="token-piece">
                   {/* Animated golden selection halo for legal movable tokens */}
                   {tok.isMovable && (
@@ -695,6 +721,7 @@ export function LudoBoard({
                     r={r * 0.1}
                     fill="rgba(255, 255, 255, 0.85)"
                   />
+                </g>
                 </g>
               </g>
             </g>

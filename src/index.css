@@ -545,11 +545,6 @@
   cursor: pointer;
 }
 
-.token-movable:hover .token-piece,
-.token-movable:focus-visible .token-piece {
-  transform: scale(1.16) translateY(-2px);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .animate-dice-hop {
     animation: dice-smooth-hop 1080ms cubic-bezier(0.2, 0.88, 0.3, 1);
