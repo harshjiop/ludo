@@ -102,14 +102,9 @@ function getStartTileColor(globalIdx: number): string | null {
 
 function getStackOffsets(count: number): Array<[number, number]> {
   if (count <= 1) return [[0, 0]];
-  if (count === 2) return [[-12, -4], [12, 4]];
+  if (count === 2) return [[-15, 0], [15, 0]];
   if (count === 3) return [[0, -13], [-13, 10], [13, 10]];
-  return [
-    [-12, -12],
-    [12, -12],
-    [-12, 12],
-    [12, 12],
-  ];
+  return [[-13, -9], [13, -9], [-13, 9], [13, 9]];
 }
 
 function truncateBoardName(name: string, max = 14): string {
@@ -121,6 +116,14 @@ function rotatePoint(x: number, y: number, steps: number): [number, number] {
   if (s === 1) return [BOARD_SIZE - y, x];
   if (s === 2) return [BOARD_SIZE - x, BOARD_SIZE - y];
   if (s === 3) return [y, BOARD_SIZE - x];
+  return [x, y];
+}
+
+function rotateOffset(x: number, y: number, steps: number): [number, number] {
+  const s = ((steps % 4) + 4) % 4;
+  if (s === 1) return [-y, x];
+  if (s === 2) return [-x, -y];
+  if (s === 3) return [y, -x];
   return [x, y];
 }
 
@@ -315,6 +318,7 @@ export function LudoBoard({
   lastMove = null,
 }: LudoBoardProps) {
   const activePlayers = ambientDemo ? DEMO_PLAYERS : players;
+  const rotationSteps = !ambientDemo && mySeat !== null ? (3 - mySeat + 4) % 4 : 0;
   const [shownSteps, setShownSteps] = useState<Record<string, number>>({});
   const [hoppingTokens, setHoppingTokens] = useState<Record<string, number>>({});
   const [movingTokens, setMovingTokens] = useState<Record<string, boolean>>({});
@@ -428,14 +432,17 @@ export function LudoBoard({
 
   for (const group of buckets.values()) {
     const offsets = getStackOffsets(group.length);
-    const scale = group.length > 1 ? 1 / Math.sqrt(group.length) : 1;
+    const scale = group.length === 4 ? 0.46 : group.length > 1 ? 1 / Math.sqrt(group.length) : 1;
     // Keep the stack order fixed across turns so changing the active player
     // never shifts other tokens that happen to share a square.
     const sorted = [...group];
     sorted.forEach((item, idx) => {
       const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
       const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
-      const [ox, oy] = offsets[idx] ?? [0, 0];
+      const [rawOx, rawOy] = offsets[idx] ?? [0, 0];
+      const [ox, oy] = group.length === 2 || group.length === 4
+        ? rotateOffset(rawOx, rawOy, (4 - rotationSteps) % 4)
+        : [rawOx, rawOy];
       const isTurnOwner = item.seat === turnIndex;
       const key = `${item.seat}-${item.tokenIndex}`;
       const isReadyForAll =
@@ -475,7 +482,6 @@ export function LudoBoard({
     sizePx && sizePx > 0 ? { width: sizePx, height: sizePx } : undefined;
 
   // Rotate the board so the local player always sits at the bottom-left corner (visual seat 3)
-  const rotationSteps = !ambientDemo && mySeat !== null ? (3 - mySeat + 4) % 4 : 0;
   const rotationDeg = rotationSteps * 90;
   const boardCenter = BOARD_SIZE / 2;
 
@@ -687,7 +693,7 @@ export function LudoBoard({
           const hopKey = hoppingTokens[tok.key] ?? 0;
           const isCaptureTraversal = capturingTokens[tok.key] ?? false;
           const isHighlighted = tok.isReadyForAll || tok.isMoving;
-          const stackScale = tok.isMoving ? 1 : tok.scale;
+          const stackScale = tok.scale;
           const [drawX, drawY] = rotatePoint(tok.x, tok.y, rotationSteps);
 
           return (
@@ -767,17 +773,17 @@ export function LudoBoard({
                         <circle
                           cx={0}
                           cy={-r * 0.42}
-                          r={r + 10}
+                        r={r + 6}
                           fill={palette.deep}
-                          fillOpacity={tok.isMoving ? 0.24 : 0.16}
+                        fillOpacity={tok.isMoving ? 0.12 : 0.07}
                           stroke={palette.deep}
-                          strokeWidth={tok.isMoving ? 7 : 6}
+                        strokeWidth={tok.isMoving ? 4.5 : 3.5}
                           className="animate-token-ring"
                         />
                         <circle
                           cx={0}
                           cy={-r * 0.42}
-                          r={r + 4.5}
+                        r={r + 3.5}
                           fill="none"
                           stroke="#ffffff"
                           strokeWidth={2.5}
