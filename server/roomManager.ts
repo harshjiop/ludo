@@ -61,6 +61,7 @@ interface InternalRoom {
 export interface RoomBroadcaster {
   emitRoomState: (roomId: string, state: RoomState) => void;
   emitDiceRolled: (roomId: string, payload: DiceRolledPayload) => void;
+  emitRoomClosed: (roomId: string) => void;
 }
 
 export type ManagerResult<T = undefined> =
@@ -676,60 +677,15 @@ export class RoomManager {
     this.socketToRoom.delete(socketId);
     if (!membership || membership.roomId !== roomId) return;
 
-    const idx = room.players.findIndex((p) => p.seat === membership.seat);
-    if (idx === -1) return;
-    const player = room.players[idx];
-    if (player.socketId !== socketId) return;
+    const player = room.players.find((p) => p.seat === membership.seat);
+    if (!player || player.socketId !== socketId) return;
 
-    const timer = room.disconnectTimers.get(player.seat);
-    if (timer) {
-      clearTimeout(timer);
-      room.disconnectTimers.delete(player.seat);
+    this.clearRoomTimers(room);
+    for (const member of room.players) {
+      if (member.socketId) this.socketToRoom.delete(member.socketId);
     }
-
-    if (room.status === 'LOBBY') {
-      room.players.splice(idx, 1);
-      this.pushLog(room, `${player.name} left the room.`, 'SYSTEM');
-      this.ensureHostValid(room);
-      if (room.players.every((p) => p.isBot)) {
-        this.clearRoomTimers(room);
-        this.rooms.delete(roomId);
-        return;
-      }
-      this.broadcast(room);
-      return;
-    }
-
-    // In a head-to-head match, let the remaining player choose whether to keep
-    // playing with a bot or leave. The seat and all token progress stay intact.
-    if (room.status === 'PLAYING' && room.players.length === 2) {
-      player.socketId = null;
-      player.connected = false;
-      player.isBot = false;
-      player.disconnectDeadline = null;
-      this.ensureHostValid(room);
-      this.pushLog(room, `${player.name} left the game.`, player.color);
-      this.broadcast(room);
-      return;
-    }
-
-    // In larger matches, a bot keeps the departed player's seat and progress.
-    player.socketId = null;
-    player.connected = false;
-    player.isBot = true;
-    player.disconnectDeadline = null;
-    this.ensureHostValid(room);
-    this.pushLog(room, `${player.name} left. Bot took over.`, player.color);
-
-    const anyHumanLeft = room.players.some((p) => !p.isBot && p.connected);
-    if (!anyHumanLeft) {
-      this.clearRoomTimers(room);
-      room.lastActivityAt = Date.now();
-      return;
-    }
-
-    this.broadcast(room);
-    this.scheduleBotTurnIfNeeded(room);
+    this.broadcaster.emitRoomClosed(roomId);
+    this.rooms.delete(roomId);
   }
 
   public handleDisconnect(socketId: string): void {

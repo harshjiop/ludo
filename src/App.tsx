@@ -209,17 +209,6 @@ export default function App() {
 
       if (next.eventSeq !== prevEventSeqRef.current) {
         prevEventSeqRef.current = next.eventSeq;
-        if (next.lastMove) {
-          if (next.lastMove.capturedSeats.length > 0) {
-            soundEngine.capture();
-          } else if (next.lastMove.finished) {
-            soundEngine.reachHome();
-          } else if (next.lastMove.from === -1) {
-            soundEngine.unlock();
-          } else {
-            soundEngine.step();
-          }
-        }
         if (next.status === 'FINISHED') {
           soundEngine.victory();
         } else if (
@@ -270,12 +259,30 @@ export default function App() {
       soundEngine.error();
     };
 
+    const handleRoomClosed = () => {
+      clearRoomSession();
+      setRoomState(null);
+      setMySeat(null);
+      mySeatRef.current = null;
+      setDiceBySeat({ 0: null, 1: null, 2: null, 3: null });
+      setRollSeqBySeat({ 0: 0, 1: 0, 2: 0, 3: 0 });
+      setIsBusy(false);
+      prevTurnRef.current = null;
+      prevEventSeqRef.current = -1;
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url.toString());
+      }
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('room_joined', handleRoomJoined);
     socket.on('room_state', handleRoomState);
     socket.on('dice_rolled', handleDiceRolled);
     socket.on('action_error', handleActionError);
+    socket.on('room_closed', handleRoomClosed);
 
     return () => {
       socket.off('connect', handleConnect);
@@ -284,6 +291,7 @@ export default function App() {
       socket.off('room_state', handleRoomState);
       socket.off('dice_rolled', handleDiceRolled);
       socket.off('action_error', handleActionError);
+      socket.off('room_closed', handleRoomClosed);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -313,6 +321,7 @@ export default function App() {
 
   const handleRollDice = useCallback(() => {
     if (!roomState || !canIRoll) return;
+    soundEngine.activate();
     socketRef.current?.emit('roll_dice', { roomId: roomState.roomId });
   }, [roomState, canIRoll]);
 
@@ -320,6 +329,7 @@ export default function App() {
     (tokenIndex: number) => {
       if (!roomState || !canISelectToken) return;
       if (!roomState.validTokens.includes(tokenIndex)) return;
+      soundEngine.activate();
       socketRef.current?.emit('move_token', { roomId: roomState.roomId, tokenIndex });
     },
     [roomState, canISelectToken]
