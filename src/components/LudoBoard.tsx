@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
+import type { PlayerSnapshot, RoomState, SeatIndex } from '../../shared/ludoTypes.ts';
 import { HOME_STEP, SEAT_COLORS } from '../../shared/ludoTypes.ts';
 import {
   getTokenBoardCenter,
@@ -20,6 +20,7 @@ interface LudoBoardProps {
   onSelectToken: (tokenIndex: number) => void;
   ambientDemo?: boolean;
   sizePx?: number;
+  lastMove?: RoomState['lastMove'];
 }
 
 const CELL = 60; // 15 * 60 = 900 logical viewBox
@@ -256,10 +257,12 @@ export function LudoBoard({
   onSelectToken,
   ambientDemo = false,
   sizePx,
+  lastMove = null,
 }: LudoBoardProps) {
   const activePlayers = ambientDemo ? DEMO_PLAYERS : players;
   const [shownSteps, setShownSteps] = useState<Record<string, number>>({});
   const [hoppingTokens, setHoppingTokens] = useState<Record<string, number>>({});
+  const [capturingTokens, setCapturingTokens] = useState<Record<string, boolean>>({});
   const [blastEvent, setBlastEvent] = useState<{ id: number; color: string; accent: string } | null>(null);
   const priorStepsRef = useRef<Record<string, number>>({});
   const timersRef = useRef<number[]>([]);
@@ -283,6 +286,14 @@ export function LudoBoard({
           : step > previous && previous >= 0
             ? step - previous
             : 1;
+        const captureDelay = isCaptured && lastMove?.capturedSeats.some(
+          (captured) => captured.seat === player.seat && captured.tokenIndex === tokenIndex
+        )
+          ? Math.max(1, lastMove.to - lastMove.from) * 210 + 120
+          : 130;
+        if (isCaptured) {
+          setCapturingTokens((current) => ({ ...current, [key]: true }));
+        }
         let tick = 0;
         const advance = () => {
           tick += 1;
@@ -291,6 +302,9 @@ export function LudoBoard({
             : count > 1 && step > previous ? previous + tick : step;
           setShownSteps((current) => ({ ...current, [key]: next }));
           setHoppingTokens((current) => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
+          if (isCaptured && tick >= count) {
+            setCapturingTokens((current) => ({ ...current, [key]: false }));
+          }
 
           // Trigger a celebratory blast at center Home when a goti finishes its run!
           if (!ambientDemo && next >= HOME_STEP && previous < HOME_STEP) {
@@ -309,10 +323,10 @@ export function LudoBoard({
           }
 
           if (tick < count) {
-            timersRef.current.push(window.setTimeout(advance, isCaptured ? 180 : 210));
+            timersRef.current.push(window.setTimeout(advance, isCaptured ? 36 : 210));
           }
         };
-        timersRef.current.push(window.setTimeout(advance, isCaptured ? 100 : 110));
+        timersRef.current.push(window.setTimeout(advance, isCaptured ? captureDelay : 110));
       });
     }
   }, [activePlayers, ambientDemo]);
@@ -572,6 +586,7 @@ export function LudoBoard({
           const baseRadius = tok.relStep >= HOME_STEP ? 16 : 24.5;
           const r = baseRadius * tok.scale;
           const hopKey = hoppingTokens[tok.key] ?? 0;
+          const isCaptureTraversal = capturingTokens[tok.key] ?? false;
 
           return (
             <g
@@ -579,6 +594,7 @@ export function LudoBoard({
               className={`token-position ${tok.isMovable ? 'token-movable' : ''}`}
               style={{
                 transform: `translate(${tok.x}px, ${tok.y}px)`,
+                transitionDuration: isCaptureTraversal ? '36ms' : undefined,
               }}
               onClick={tok.isMovable ? () => onSelectToken(tok.tokenIndex) : undefined}
               onKeyDown={
@@ -614,6 +630,7 @@ export function LudoBoard({
               <g
                 key={hopKey}
                 className={hopKey > 0 ? 'animate-token-hop' : undefined}
+                style={isCaptureTraversal ? { animationDuration: '42ms' } : undefined}
               >
                 <g className="token-piece">
                   {/* Animated golden selection halo for legal movable tokens */}

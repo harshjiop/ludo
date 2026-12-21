@@ -148,7 +148,7 @@ export function DiceCube({
       className={[
         'dice-scene relative shrink-0 rounded-xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24] focus-visible:ring-offset-2',
         canRoll
-          ? 'cursor-pointer hover:scale-105 active:scale-95 transition-transform duration-150'
+          ? 'cursor-pointer'
           : 'cursor-default',
       ].join(' ')}
       style={{
