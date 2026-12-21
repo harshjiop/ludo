@@ -24,6 +24,10 @@ interface LudoBoardProps {
 
 const CELL = 60; // 15 * 60 = 900 logical viewBox
 const BOARD_SIZE = 15 * CELL;
+// Leave room around the track for the tall token artwork, which extends past
+// the center of an edge square. Without this gutter, SVG clips pieces on the
+// top and bottom rows even though their centers are on the board.
+const BOARD_GUTTER = 34;
 
 const DEMO_PLAYERS: PlayerSnapshot[] = [
   {
@@ -381,7 +385,7 @@ export function LudoBoard({
       style={containerStyle ?? { width: '100%', height: '100%' }}
     >
       <svg
-        viewBox={`0 0 ${BOARD_SIZE} ${BOARD_SIZE}`}
+        viewBox={`${-BOARD_GUTTER} ${-BOARD_GUTTER} ${BOARD_SIZE + BOARD_GUTTER * 2} ${BOARD_SIZE + BOARD_GUTTER * 2}`}
         className="block h-full w-full rounded-xl bg-white"
         role="img"
         aria-label="Ludo 15 by 15 game board"
@@ -606,7 +610,7 @@ export function LudoBoard({
                 key={hopKey}
                 className={hopKey > 0 ? 'animate-token-hop' : undefined}
               >
-                <g className={`token-piece ${tok.isMovable ? 'animate-token-float' : ''}`}>
+                <g className="token-piece">
                   {/* Animated golden selection halo for legal movable tokens */}
                   {tok.isMovable && (
                     <circle
