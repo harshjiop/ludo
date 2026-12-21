@@ -23,6 +23,7 @@ const DISCONNECT_BOT_TIMEOUT_MS = 30_000;
 const AUTO_PASS_DELAY_MS = 1_100;
 const BOT_ROLL_DELAY_MS = 720;
 const BOT_MOVE_DELAY_MS = 680;
+const TURN_ROLL_DELAY_MS = 1_000;
 const EMPTY_ROOM_TTL_MS = 10 * 60_000;
 const MAX_LOGS = 20;
 
@@ -52,6 +53,7 @@ interface InternalRoom {
   hostSeat: SeatIndex;
   lastActivityAt: number;
   autoPassTimer: NodeJS.Timeout | null;
+  turnTimer: NodeJS.Timeout | null;
   botTimer: NodeJS.Timeout | null;
   disconnectTimers: Map<SeatIndex, NodeJS.Timeout>;
 }
@@ -127,6 +129,10 @@ export class RoomManager {
     if (room.botTimer) {
       clearTimeout(room.botTimer);
       room.botTimer = null;
+    }
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
     }
     for (const timer of room.disconnectTimers.values()) {
       clearTimeout(timer);
@@ -332,6 +338,7 @@ export class RoomManager {
       hostSeat,
       lastActivityAt: Date.now(),
       autoPassTimer: null,
+      turnTimer: null,
       botTimer: null,
       disconnectTimers: new Map(),
     };
@@ -885,17 +892,31 @@ export class RoomManager {
       if (outcome.extraTurnReason !== 'SIX') {
         room.consecutiveSixes = 0;
       }
-      room.canRoll = true;
+      room.canRoll = false;
       room.awaitingAutoPass = false;
     } else {
       room.consecutiveSixes = 0;
       room.turnIndex = getNextActiveTurnSeat(room.players, actor.seat);
-      room.canRoll = true;
+      room.canRoll = false;
       room.awaitingAutoPass = false;
     }
 
     this.broadcast(room);
-    this.scheduleBotTurnIfNeeded(room);
+    this.scheduleTurnRoll(room);
+  }
+
+  private scheduleTurnRoll(room: InternalRoom): void {
+    if (room.turnTimer) clearTimeout(room.turnTimer);
+    const expectedSeat = room.turnIndex;
+    room.turnTimer = setTimeout(() => {
+      room.turnTimer = null;
+      if (room.status !== 'PLAYING' || room.turnIndex !== expectedSeat || room.awaitingAutoPass) {
+        return;
+      }
+      room.canRoll = true;
+      this.broadcast(room);
+      this.scheduleBotTurnIfNeeded(room);
+    }, TURN_ROLL_DELAY_MS);
   }
 
   private scheduleAutoPass(room: InternalRoom): void {

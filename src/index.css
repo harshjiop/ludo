@@ -561,6 +561,18 @@
 
 .token-movable {
   cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.token-movable:focus,
+.token-movable:focus-visible {
+  outline: none;
+}
+
+.token-position {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -631,7 +643,7 @@
   }
 
   .animate-token-ring {
-    animation: token-ring-pulse 1s ease-in-out infinite;
+    animation: token-ring-pulse 1.4s ease-in-out infinite;
   }
 
   .animate-yard-glow {
