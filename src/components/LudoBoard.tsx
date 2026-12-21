@@ -309,10 +309,10 @@ export function LudoBoard({
           }
 
           if (tick < count) {
-            timersRef.current.push(window.setTimeout(advance, isCaptured ? 240 : 210));
+            timersRef.current.push(window.setTimeout(advance, isCaptured ? 180 : 210));
           }
         };
-        timersRef.current.push(window.setTimeout(advance, isCaptured ? 130 : 110));
+        timersRef.current.push(window.setTimeout(advance, isCaptured ? 100 : 110));
       });
     }
   }, [activePlayers, ambientDemo]);
