@@ -87,7 +87,7 @@ export function VictoryModal({
           </div>
           <h2
             id="victory-title"
-            className="mt-4 text-3xl font-bold tracking-tight"
+            className="animate-victory-title mt-4 text-3xl font-bold tracking-tight"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             {champion ? `${champion.name} Wins!` : 'Match Complete'}

@@ -678,23 +678,6 @@ export function LudoBoard({
                     r={r * 0.1}
                     fill="rgba(255, 255, 255, 0.85)"
                   />
-                  {/* Large crisp keyboard shortcut badge when movable */}
-                  {tok.isMovable && (
-                    <g transform={`translate(${r * 0.72}, ${-r * 1.12})`}>
-                      <circle cx={0} cy={0} r={13.5} fill="#18231e" stroke="#fbbf24" strokeWidth={2.4} />
-                      <text
-                        x={0}
-                        y={4.5}
-                        textAnchor="middle"
-                        fontSize="14"
-                        fontWeight="800"
-                        fontFamily="var(--font-mono)"
-                        fill="#fef9c3"
-                      >
-                        {tok.tokenIndex + 1}
-                      </text>
-                    </g>
-                  )}
                 </g>
               </g>
             </g>

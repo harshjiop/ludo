@@ -426,6 +426,24 @@
   }
 }
 
+@keyframes victory-title-arrive {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.88);
+    text-shadow: 0 0 0 rgba(217, 119, 6, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.04);
+    text-shadow: 0 0 22px rgba(217, 119, 6, 0.32);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    text-shadow: 0 0 0 rgba(217, 119, 6, 0);
+  }
+}
+
 .victory-shockwave {
   position: absolute;
   width: 120px;
@@ -581,6 +599,10 @@
 
   .animate-trophy-pop {
     animation: trophy-pop 650ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
+  }
+
+  .animate-victory-title {
+    animation: victory-title-arrive 720ms 180ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
   }
 
   .animate-pointer-left {
