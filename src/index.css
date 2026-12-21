@@ -448,7 +448,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(110,231,183,
   .home-screen footer { position: relative; bottom: auto; padding: 0 0 12px; }
 }
 
-.home-screen { isolation: isolate; overflow: hidden; }
+.home-screen {
+  isolation: isolate;
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
 .home-background-board {
   position: absolute;
   z-index: -2;
@@ -478,4 +485,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(110,231,183,
 @media (max-width: 520px) {
   .home-screen > .grid { padding-top: 12px; }
   .home-background-board { width: max(150vw, 150vh); height: max(150vw, 150vh); opacity: .65; }
+}
+@media (max-width: 767px) {
+  .home-screen { justify-content: flex-start; }
+  .home-screen footer {
+    position: relative;
+    inset: auto;
+    padding: 0 0 12px;
+  }
 }
