@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Table",
+  "description": "Real-time multiplayer Ludo board game for online group rooms and same-Wi-Fi LAN play.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

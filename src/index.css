@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #123629;
+    color: #f8f5ee;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+  }
+}
+
+/* Rich classic emerald baize table surface */
+.table-felt {
+  background-color: #133c2e;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 50% 48%, rgba(36, 102, 76, 0.65) 0%, rgba(18, 56, 42, 0.94) 68%, rgba(10, 34, 25, 1) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+/* Slim, crisp walnut rim around the board so play tiles stay maximum size */
+.walnut-frame {
+  background: linear-gradient(145deg, #6f432b 0%, #4a2a19 52%, #331c10 100%);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.46),
+    0 4px 10px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1px rgba(255, 232, 200, 0.28),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* Clean bright parchment surface for modals and lobby cards */
+.parchment-panel {
+  background-color: #fcfaf5;
+  color: #1f1712;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Crisp dark utility bar button */
+.wood-plaque {
+  background-color: rgba(15, 42, 32, 0.9);
+  border: 1px solid rgba(245, 214, 146, 0.24);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Per-player corner dice pod (inspired by classic tabletop tray) */
+.dice-pod {
+  background: linear-gradient(180deg, #fffdf8 0%, #efe7d8 100%);
+  color: #1f1712;
+  border: 2px solid rgba(217, 164, 65, 0.55);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dice-pod-active {
+  background: linear-gradient(180deg, #ffffff 0%, #fef4d6 100%);
+  color: #1f1712;
+  border: 2.5px solid #fbbf24;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.36),
+    0 0 0 3px rgba(251, 191, 36, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Smooth 3D cube face container */
+.dice-scene {
+  perspective: 320px;
+}
+
+.dice-cube-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 18%;
+  background: linear-gradient(145deg, #ffffff 0%, #f1ebe0 68%, #ded5c4 100%);
+  border: 1.5px solid rgba(48, 34, 22, 0.34);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 5px rgba(80, 60, 35, 0.2);
+  backface-visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Silky hop/scale arc synchronized with 3D tumble */
+@keyframes dice-smooth-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    transform: translateY(-9px) scale(1.2);
+  }
+  60% {
+    transform: translateY(-2px) scale(1.08);
+  }
+  82% {
+    transform: translateY(2px) scale(0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-dice-hop {
+  animation: dice-smooth-hop 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Golden pointer bounce pointing straight at the player's own die */
+@keyframes pointer-bounce-left {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes pointer-bounce-right {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-pointer-left {
+  animation: pointer-bounce-left 900ms ease-in-out infinite;
+}
+
+.animate-pointer-right {
+  animation: pointer-bounce-right 900ms ease-in-out infinite;
+}
+
+/* Gentle breathing pulse on clickable ready die */
+@keyframes die-ready-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.animate-die-ready {
+  animation: die-ready-pulse 1.25s ease-in-out infinite;
+}
+
+/* Movable token bright ring pulse (opacity + transform only) */
+@keyframes token-ring-pulse {
+  0% {
+    transform: scale(0.96);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(0.96);
+    opacity: 1;
+  }
+}
+
+.animate-token-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: token-ring-pulse 1s ease-in-out infinite;
+}
+
+/* Subtle active yard glow */
+@keyframes yard-glow-pulse {
+  0%, 100% {
+    opacity: 0.98;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.animate-yard-glow {
+  animation: yard-glow-pulse 1.3s ease-in-out infinite;
+}
+
+/* Movable token lift hover */
+.token-piece {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.token-position {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.token-movable {
+  cursor: pointer;
+}
+
+.token-movable:hover .token-piece,
+.token-movable:focus-visible .token-piece {
+  transform: scale(1.16) translateY(-2px);
+}
+
+/* Subtle modal pop-in */
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-enter {
+  animation: modal-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-cube-3d {
+    transition: none;
+  }
+  .animate-dice-hop,
+  .animate-pointer-left,
+  .animate-pointer-right,
+  .animate-die-ready,
+  .animate-token-ring,
+  .animate-yard-glow,
+  .animate-modal-enter {
+    animation: none;
+  }
+  .token-piece,
+  .token-position {
+    transition: none;
+  }
+}
