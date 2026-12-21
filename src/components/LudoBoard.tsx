@@ -233,11 +233,11 @@ function renderYardLabel(
     ? isMe
       ? `You · ${truncateBoardName(player.name, 10)}`
       : player.isBot
-      ? `${truncateBoardName(player.name, 10)}`
-      : truncateBoardName(player.name, 14)
+        ? `${truncateBoardName(player.name, 10)}`
+        : truncateBoardName(player.name, 14)
     : ambientDemo
-    ? palette.name
-    : 'Open';
+      ? palette.name
+      : 'Open';
 
   const pillWidth = Math.min(6 * CELL - 44, Math.max(108, badgeText.length * 12 + 32));
   const pillHeight = 28;
@@ -431,8 +431,8 @@ export function LudoBoard({
     // never shifts other tokens that happen to share a square.
     const sorted = [...group];
     sorted.forEach((item, idx) => {
-        const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
-        const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
+      const displayStep = shownSteps[`${item.seat}-${item.tokenIndex}`] ?? item.relStep;
+      const center = getTokenBoardCenter(item.seat, item.tokenIndex, displayStep);
       const [ox, oy] = offsets[idx] ?? [0, 0];
       const isTurnOwner = item.seat === turnIndex;
       const key = `${item.seat}-${item.tokenIndex}`;
@@ -685,6 +685,7 @@ export function LudoBoard({
           const hopKey = hoppingTokens[tok.key] ?? 0;
           const isCaptureTraversal = capturingTokens[tok.key] ?? false;
           const isHighlighted = tok.isReadyForAll || tok.isMoving;
+          const stackScale = tok.isMoving ? 1 : tok.scale;
           const [drawX, drawY] = rotatePoint(tok.x, tok.y, rotationSteps);
 
           return (
@@ -692,18 +693,18 @@ export function LudoBoard({
               key={tok.key}
               className={`token-position ${tok.isMovable ? 'token-movable' : ''}`}
               style={{
-                transform: `translate(${drawX}px, ${drawY}px) scale(${tok.scale})`,
+                transform: `translate(${drawX}px, ${drawY}px) scale(${stackScale})`,
                 transitionDuration: isCaptureTraversal ? '36ms' : undefined,
               }}
               onClick={tok.isMovable ? () => onSelectToken(tok.tokenIndex) : undefined}
               onKeyDown={
                 tok.isMovable
                   ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectToken(tok.tokenIndex);
-                      }
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectToken(tok.tokenIndex);
                     }
+                  }
                   : undefined
               }
               role={tok.isMovable ? 'button' : undefined}
@@ -757,82 +758,82 @@ export function LudoBoard({
                   className={hopKey > 0 ? 'animate-token-hop' : undefined}
                   style={isCaptureTraversal ? { animationDuration: '42ms' } : undefined}
                 >
-                <g className="token-piece">
-                  {/* Bold pulsing dark-color ring visible to ALL users when ready or moving */}
-                  {isHighlighted && (
-                    <>
-                      <circle
-                        cx={0}
-                        cy={-r * 0.42}
-                        r={r + 10}
-                        fill={palette.deep}
-                        fillOpacity={tok.isMoving ? 0.24 : 0.16}
-                        stroke={palette.deep}
-                        strokeWidth={tok.isMoving ? 7 : 6}
-                        className="animate-token-ring"
-                      />
-                      <circle
-                        cx={0}
-                        cy={-r * 0.42}
-                        r={r + 4.5}
-                        fill="none"
-                        stroke="#ffffff"
-                        strokeWidth={2.5}
-                        className="animate-token-ring"
-                      />
-                    </>
-                  )}
-                  {/* Thick 3D base pedestal rim for depth */}
-                  <path
-                    d={`M 0 ${r * 1.33} C ${-r * 0.25} ${r * 0.98} ${-r * 0.94} ${r * 0.16} ${-r * 0.94} ${-r * 0.4} A ${r * 0.94} ${r * 0.94} 0 1 1 ${r * 0.94} ${-r * 0.4} C ${r * 0.94} ${r * 0.16} ${r * 0.25} ${r * 0.98} 0 ${r * 1.33} Z`}
-                    fill="#1e293b"
-                    opacity="0.34"
-                  />
-                  {/* Raised 3D pearl/ivory shell */}
-                  <path
-                    d={`M 0 ${r * 1.24} C ${-r * 0.24} ${r * 0.9} ${-r * 0.93} ${r * 0.1} ${-r * 0.93} ${-r * 0.44} A ${r * 0.93} ${r * 0.93} 0 1 1 ${r * 0.93} ${-r * 0.44} C ${r * 0.93} ${r * 0.1} ${r * 0.24} ${r * 0.9} 0 ${r * 1.24} Z`}
-                    fill="url(#goti-shell)"
-                    stroke="#18212a"
-                    strokeWidth={2.6}
-                    strokeLinejoin="round"
-                  />
-                  {/* Outer beveled rim highlight */}
-                  <circle
-                    cx={0}
-                    cy={-r * 0.44}
-                    r={r * 0.72}
-                    fill="url(#goti-rim)"
-                  />
-                  {/* Deep glossy 3D domed enamel jewel cap */}
-                  <circle
-                    cx={0}
-                    cy={-r * 0.44}
-                    r={r * 0.62}
-                    fill={`url(#token-enamel-${tok.color})`}
-                    stroke={palette.deep}
-                    strokeWidth={2.2}
-                  />
-                  {/* Subtle curved glass dome reflection across upper-left */}
-                  <ellipse
-                    cx={-r * 0.16}
-                    cy={-r * 0.64}
-                    rx={r * 0.34}
-                    ry={r * 0.2}
-                    transform={`rotate(-22 ${-r * 0.16} ${-r * 0.64})`}
-                    fill="url(#goti-specular)"
-                  />
-                  {/* Crisp colored-shape emblem for accessibility */}
-                  <g transform={`translate(0 ${-r * 0.42}) scale(.62)`}>
-                    {renderTokenEmblem(tok.color, r)}
+                  <g className="token-piece">
+                    {/* Bold pulsing dark-color ring visible to ALL users when ready or moving */}
+                    {isHighlighted && (
+                      <>
+                        <circle
+                          cx={0}
+                          cy={-r * 0.42}
+                          r={r + 10}
+                          fill={palette.deep}
+                          fillOpacity={tok.isMoving ? 0.24 : 0.16}
+                          stroke={palette.deep}
+                          strokeWidth={tok.isMoving ? 7 : 6}
+                          className="animate-token-ring"
+                        />
+                        <circle
+                          cx={0}
+                          cy={-r * 0.42}
+                          r={r + 4.5}
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth={2.5}
+                          className="animate-token-ring"
+                        />
+                      </>
+                    )}
+                    {/* Thick 3D base pedestal rim for depth */}
+                    <path
+                      d={`M 0 ${r * 1.33} C ${-r * 0.25} ${r * 0.98} ${-r * 0.94} ${r * 0.16} ${-r * 0.94} ${-r * 0.4} A ${r * 0.94} ${r * 0.94} 0 1 1 ${r * 0.94} ${-r * 0.4} C ${r * 0.94} ${r * 0.16} ${r * 0.25} ${r * 0.98} 0 ${r * 1.33} Z`}
+                      fill="#1e293b"
+                      opacity="0.34"
+                    />
+                    {/* Raised 3D pearl/ivory shell */}
+                    <path
+                      d={`M 0 ${r * 1.24} C ${-r * 0.24} ${r * 0.9} ${-r * 0.93} ${r * 0.1} ${-r * 0.93} ${-r * 0.44} A ${r * 0.93} ${r * 0.93} 0 1 1 ${r * 0.93} ${-r * 0.44} C ${r * 0.93} ${r * 0.1} ${r * 0.24} ${r * 0.9} 0 ${r * 1.24} Z`}
+                      fill="url(#goti-shell)"
+                      stroke="#18212a"
+                      strokeWidth={2.6}
+                      strokeLinejoin="round"
+                    />
+                    {/* Outer beveled rim highlight */}
+                    <circle
+                      cx={0}
+                      cy={-r * 0.44}
+                      r={r * 0.72}
+                      fill="url(#goti-rim)"
+                    />
+                    {/* Deep glossy 3D domed enamel jewel cap */}
+                    <circle
+                      cx={0}
+                      cy={-r * 0.44}
+                      r={r * 0.62}
+                      fill={`url(#token-enamel-${tok.color})`}
+                      stroke={palette.deep}
+                      strokeWidth={2.2}
+                    />
+                    {/* Subtle curved glass dome reflection across upper-left */}
+                    <ellipse
+                      cx={-r * 0.16}
+                      cy={-r * 0.64}
+                      rx={r * 0.34}
+                      ry={r * 0.2}
+                      transform={`rotate(-22 ${-r * 0.16} ${-r * 0.64})`}
+                      fill="url(#goti-specular)"
+                    />
+                    {/* Crisp colored-shape emblem for accessibility */}
+                    <g transform={`translate(0 ${-r * 0.42}) scale(.62)`}>
+                      {renderTokenEmblem(tok.color, r)}
+                    </g>
+                    {/* Pinpoint white sparkle glint on top */}
+                    <circle
+                      cx={-r * 0.24}
+                      cy={-r * 0.74}
+                      r={r * 0.1}
+                      fill="rgba(255, 255, 255, 0.85)"
+                    />
                   </g>
-                  {/* Pinpoint white sparkle glint on top */}
-                  <circle
-                    cx={-r * 0.24}
-                    cy={-r * 0.74}
-                    r={r * 0.1}
-                    fill="rgba(255, 255, 255, 0.85)"
-                  />
-                </g>
                 </g>
               </g>
             </g>
