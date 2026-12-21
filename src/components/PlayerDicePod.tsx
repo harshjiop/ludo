@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Bot, Crown, Star, WifiOff } from 'lucide-react';
+import { Bot, Crown, WifiOff } from 'lucide-react';
 import type { PlayerSnapshot, SeatIndex } from '../../shared/ludoTypes.ts';
-import { HOME_STEP, SEAT_COLORS } from '../../shared/ludoTypes.ts';
+import { SEAT_COLORS } from '../../shared/ludoTypes.ts';
 import { PLAYER_PALETTES } from '../lib/theme.ts';
 import { DiceCube } from './DiceCube.tsx';
 
@@ -23,41 +23,11 @@ interface PlayerDicePodProps {
   onFillWithBot: (seat: number) => void;
 }
 
-function PawnPinIcon({
-  fill,
-  deep,
-  size = 38,
-}: {
-  fill: string;
-  deep: string;
-  size?: number;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 44"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0 drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]"
-    >
-      <path
-        d="M20 2C11.16 2 4 9.16 4 18C4 28.4 17.5 40.6 19.1 42C19.62 42.45 20.38 42.45 20.9 42C22.5 40.6 36 28.4 36 18C36 9.16 28.84 2 20 2Z"
-        fill="#f8f6f2"
-        stroke="#2a2018"
-        strokeWidth="2.4"
-      />
-      <circle cx="20" cy="17.5" r="10.2" fill={fill} stroke={deep} strokeWidth="2" />
-      <circle cx="16.5" cy="14" r="3.2" fill="rgba(255,255,255,0.42)" />
-    </svg>
-  );
-}
-
 function TurnArrow({ direction }: { direction: 'left' | 'right' }) {
   return (
     <svg
-      width="30"
-      height="30"
+      width="26"
+      height="26"
       viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
@@ -95,8 +65,6 @@ export function PlayerDicePod({
   isCurrentTurn,
   isMe,
   canRollHere,
-  canSelectTokenHere,
-  awaitingAutoPass,
   isWaitingForRoll,
   isHostViewer,
   diceSizePx,
@@ -121,110 +89,70 @@ export function PlayerDicePod({
 
   if (!player) {
     // Keep corner alignment symmetric for 2- or 3-player matches
-    return <div className="h-[58px] sm:h-[74px]" aria-hidden="true" />;
+    return <div className="h-[54px] sm:h-[64px]" aria-hidden="true" />;
   }
 
   const color = SEAT_COLORS[seat];
   const palette = PLAYER_PALETTES[color];
-  const homeCount = player.tokens.filter((t) => t >= HOME_STEP).length;
-
-  let statusText = `${homeCount}/4 home`;
-  if (player.finishPlace !== null) {
-    statusText =
-      player.finishPlace === 1
-        ? '1st Place'
-        : player.finishPlace === 2
-        ? '2nd Place'
-        : player.finishPlace === 3
-        ? '3rd Place'
-        : `${player.finishPlace}th Place`;
-  } else if (canRollHere) {
-    statusText = 'Tap die to roll';
-  } else if (canSelectTokenHere) {
-    statusText = 'Move a token';
-  } else if (isCurrentTurn) {
-    if (awaitingAutoPass) statusText = 'Passing...';
-    else if (player.isBot) statusText = 'Rolling...';
-    else if (isWaitingForRoll) statusText = 'Tap die to roll';
-    else statusText = 'Their turn';
-  } else if (!player.connected && !player.isBot) {
-    statusText = secondsLeft !== null ? `Offline ${secondsLeft}s` : 'Offline';
-  }
 
   const isActiveHighlight = isCurrentTurn && player.finishPlace === null;
   const showTurnArrow =
     isActiveHighlight && isWaitingForRoll && player.connected && !player.isBot;
 
-  const pinBlock = (
-    <div className="flex flex-col items-center justify-center shrink-0">
-      <PawnPinIcon fill={palette.primary} deep={palette.deep} size={diceSizePx >= 52 ? 36 : 28} />
-      <span className="mt-0.5 max-w-[44px] truncate text-[9px] font-bold leading-none text-[#292524] sm:hidden">
-        {isMe ? 'You' : player.name}
-      </span>
-    </div>
-  );
-
-  const infoBlock = (
+  const nameBlock = (
     <div
-      className={`hidden sm:flex min-w-0 flex-1 flex-col justify-center ${
+      className={`flex min-w-0 flex-col justify-center gap-0.5 ${
         side === 'right' ? 'items-end text-right' : 'items-start text-left'
       }`}
     >
-      <div className="flex max-w-full items-center gap-1">
-        {player.isHost && <Crown className="h-3.5 w-3.5 shrink-0 text-[#b45309]" />}
-        <span className="truncate text-sm font-bold text-[#1f1712]">{player.name}</span>
-        {isMe && (
-          <span className="shrink-0 text-[10px] font-bold text-[#b45309]">(You)</span>
+      <div className="flex max-w-[92px] sm:max-w-[140px] items-center gap-1.5">
+        {side === 'left' && (
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/20"
+            style={{ backgroundColor: palette.primary }}
+            aria-hidden="true"
+          />
         )}
-        {player.isBot && <Bot className="h-3.5 w-3.5 shrink-0 text-[#15803d]" />}
+        <span className="truncate text-xs sm:text-sm font-bold leading-tight text-[#1f1712]">
+          {isMe ? player.name : player.name}
+        </span>
+        {player.isHost && (
+          <Crown className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[#b45309]" />
+        )}
+        {player.isBot && (
+          <Bot className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[#15803d]" />
+        )}
         {!player.connected && !player.isBot && (
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-[#b91c1c]" />
         )}
-      </div>
-
-      <div className="mt-1 flex items-center gap-1">
-        {player.tokens.map((pos, idx) => {
-          const isHome = pos >= HOME_STEP;
-          const isYard = pos === -1;
-          return (
-            <span
-              key={idx}
-              className="flex h-3.5 w-3.5 items-center justify-center rounded-full border-[1.5px]"
-              style={{
-                backgroundColor: isHome ? '#fef3c7' : isYard ? '#ffffff' : palette.primary,
-                borderColor: isHome ? '#d97706' : palette.primary,
-              }}
-            >
-              {isHome && <Star className="h-2 w-2 fill-[#d97706] text-[#d97706]" />}
-            </span>
-          );
-        })}
-      </div>
-
-      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5c4835]">
-        <span className={canRollHere ? 'text-[#b91c1c] font-bold' : canSelectTokenHere ? 'text-[#1d4ed8] font-bold' : ''}>
-          {statusText}
-        </span>
-        {!player.connected && !player.isBot && isHostViewer && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onFillWithBot(player.seat);
-            }}
-            className="rounded bg-[#16372a] px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#1f4d3b] cursor-pointer"
-          >
-            +Bot
-          </button>
+        {side === 'right' && (
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/20"
+            style={{ backgroundColor: palette.primary }}
+            aria-hidden="true"
+          />
         )}
       </div>
+
+      {!player.connected && !player.isBot && isHostViewer && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onFillWithBot(player.seat);
+          }}
+          className="rounded bg-[#16372a] px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#1f4d3b] cursor-pointer"
+        >
+          +Bot{secondsLeft !== null ? ` (${secondsLeft}s)` : ''}
+        </button>
+      )}
     </div>
   );
 
   const dicePocket = (
     <div
       className={[
-        'relative flex items-center justify-center rounded-xl p-1',
+        'relative flex shrink-0 items-center justify-center rounded-xl p-1',
         canRollHere ? 'bg-[#fef3c7]' : 'bg-[#f4eee2]',
       ].join(' ')}
       style={{
@@ -244,7 +172,7 @@ export function PlayerDicePod({
 
   return (
     <div
-      className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${
+      className={`flex min-w-0 items-center gap-1.5 ${
         side === 'left' ? 'justify-start' : 'justify-end'
       }`}
     >
@@ -253,21 +181,25 @@ export function PlayerDicePod({
 
       <div
         className={[
-          'flex min-w-0 items-center gap-1.5 sm:gap-2.5 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2',
-          isActiveHighlight ? 'dice-pod-active' : 'dice-pod opacity-90',
+          'relative flex min-w-0 items-center gap-2 sm:gap-2.5 rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-1.5',
+          isActiveHighlight ? 'dice-pod-active scale-[1.03]' : 'dice-pod opacity-70',
         ].join(' ')}
       >
+        {isActiveHighlight && (
+          <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#fbbf24] px-2 py-0.5 text-[9px] font-extrabold tracking-wider text-[#1f1712] uppercase shadow-[0_2px_8px_rgba(251,191,36,0.55)] ring-1 ring-white/80">
+            {isMe ? 'Your turn' : 'Turn'}
+          </span>
+        )}
+
         {side === 'left' ? (
           <>
-            {pinBlock}
+            {nameBlock}
             {dicePocket}
-            {infoBlock}
           </>
         ) : (
           <>
-            {infoBlock}
             {dicePocket}
-            {pinBlock}
+            {nameBlock}
           </>
         )}
       </div>

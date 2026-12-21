@@ -515,11 +515,17 @@ export default function App() {
     me?.connected &&
     roomState.players.find((player) => player.seat !== mySeat && !player.connected && !player.isBot);
 
-  // Quadrant placement helper for desktop rails
-  const redPlayer = roomState?.players.find((p) => p.seat === 0);
-  const greenPlayer = roomState?.players.find((p) => p.seat === 1);
-  const yellowPlayer = roomState?.players.find((p) => p.seat === 2);
-  const bluePlayer = roomState?.players.find((p) => p.seat === 3);
+  // Rotate corner pods so the current user (mySeat) always sits at the bottom-left corner
+  const rotationSteps = mySeat !== null ? (3 - mySeat + 4) % 4 : 0;
+  const topLeftSeat = ((0 - rotationSteps + 4) % 4) as SeatIndex;
+  const topRightSeat = ((1 - rotationSteps + 4) % 4) as SeatIndex;
+  const bottomRightSeat = ((2 - rotationSteps + 4) % 4) as SeatIndex;
+  const bottomLeftSeat = ((3 - rotationSteps + 4) % 4) as SeatIndex;
+
+  const topLeftPlayer = roomState?.players.find((p) => p.seat === topLeftSeat);
+  const topRightPlayer = roomState?.players.find((p) => p.seat === topRightSeat);
+  const bottomRightPlayer = roomState?.players.find((p) => p.seat === bottomRightSeat);
+  const bottomLeftPlayer = roomState?.players.find((p) => p.seat === bottomLeftSeat);
 
   const seatSlots = roomState ? getSeatOrderForMaxPlayers(roomState.maxPlayers) : [];
   const screenKey = !roomState ? 'title' : roomState.status === 'LOBBY' ? 'lobby' : 'play';
@@ -1302,56 +1308,61 @@ export default function App() {
             </div>
           </div>
 
-          {/* Centered Classic 4-Corner Dice Pod Tabletop */}
-          <div className="mx-auto flex min-h-0 flex-1 w-full flex-col items-center justify-center gap-1 px-0 sm:gap-3 sm:px-3">
-            {/* TOP DICE POD ROW — aligned directly above Red (left) & Green (right) yards */}
+          {/* Centered Classic 4-Corner Dice Pod Tabletop — pods hug board border tightly */}
+          <div className="mx-auto flex min-h-0 flex-1 w-full flex-col items-center justify-center px-0 sm:px-3">
+            {/* Hidden measuring box so boardPx uses max available square without pushing pods apart */}
             <div
-              className="flex shrink-0 items-center justify-between gap-2"
-              style={{ width: boardPx > 0 ? boardPx : '100%', maxWidth: '100%' }}
-            >
-              <PlayerDicePod
-                seat={0}
-                player={redPlayer}
-                side="left"
-                diceValue={diceBySeat[0]}
-                rollSeq={rollSeqBySeat[0]}
-                isCurrentTurn={roomState.turnIndex === 0}
-                isMe={mySeat === 0}
-                canRollHere={canIRoll && mySeat === 0}
-                canSelectTokenHere={canISelectToken && mySeat === 0}
-                awaitingAutoPass={roomState.awaitingAutoPass}
-                isWaitingForRoll={roomState.canRoll}
-                isHostViewer={isHost}
-                diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
-                onRoll={handleRollDice}
-                onFillWithBot={handleFillDisconnectedWithBot}
-              />
+              ref={boardSlotRef}
+              className="pointer-events-none fixed inset-x-0 top-14 bottom-14 -z-10 mx-auto max-w-[calc(100%-16px)] sm:top-16 sm:bottom-16 sm:max-w-[calc(100%-48px)]"
+              style={{ maxHeight: 'calc(100dvh - 14.5rem)' }}
+              aria-hidden="true"
+            />
 
-              <PlayerDicePod
-                seat={1}
-                player={greenPlayer}
-                side="right"
-                diceValue={diceBySeat[1]}
-                rollSeq={rollSeqBySeat[1]}
-                isCurrentTurn={roomState.turnIndex === 1}
-                isMe={mySeat === 1}
-                canRollHere={canIRoll && mySeat === 1}
-                canSelectTokenHere={canISelectToken && mySeat === 1}
-                awaitingAutoPass={roomState.awaitingAutoPass}
-                isWaitingForRoll={roomState.canRoll}
-                isHostViewer={isHost}
-                diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
-                onRoll={handleRollDice}
-                onFillWithBot={handleFillDisconnectedWithBot}
-              />
-            </div>
-
-            {/* HUGE CENTER LUDO BOARD */}
-            <div className="my-0 mx-0 flex min-h-0 min-w-0 flex-1 self-stretch p-0 sm:my-3 sm:mx-4 sm:p-2.5">
+            <div className="flex flex-col items-center justify-center gap-1">
+              {/* TOP DICE POD ROW — flush against board top border */}
               <div
-                ref={boardSlotRef}
-                className="flex min-h-0 min-w-0 flex-1 items-center justify-center"
+                className="flex shrink-0 items-center justify-between gap-2"
+                style={{ width: boardPx > 0 ? boardPx : '100%', maxWidth: '100%' }}
               >
+                <PlayerDicePod
+                  seat={topLeftSeat}
+                  player={topLeftPlayer}
+                  side="left"
+                  diceValue={diceBySeat[topLeftSeat]}
+                  rollSeq={rollSeqBySeat[topLeftSeat]}
+                  isCurrentTurn={roomState.turnIndex === topLeftSeat}
+                  isMe={mySeat === topLeftSeat}
+                  canRollHere={canIRoll && mySeat === topLeftSeat}
+                  canSelectTokenHere={canISelectToken && mySeat === topLeftSeat}
+                  awaitingAutoPass={roomState.awaitingAutoPass}
+                  isWaitingForRoll={roomState.canRoll}
+                  isHostViewer={isHost}
+                  diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
+                  onRoll={handleRollDice}
+                  onFillWithBot={handleFillDisconnectedWithBot}
+                />
+
+                <PlayerDicePod
+                  seat={topRightSeat}
+                  player={topRightPlayer}
+                  side="right"
+                  diceValue={diceBySeat[topRightSeat]}
+                  rollSeq={rollSeqBySeat[topRightSeat]}
+                  isCurrentTurn={roomState.turnIndex === topRightSeat}
+                  isMe={mySeat === topRightSeat}
+                  canRollHere={canIRoll && mySeat === topRightSeat}
+                  canSelectTokenHere={canISelectToken && mySeat === topRightSeat}
+                  awaitingAutoPass={roomState.awaitingAutoPass}
+                  isWaitingForRoll={roomState.canRoll}
+                  isHostViewer={isHost}
+                  diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
+                  onRoll={handleRollDice}
+                  onFillWithBot={handleFillDisconnectedWithBot}
+                />
+              </div>
+
+              {/* HUGE CENTER LUDO BOARD */}
+              <div className="flex shrink-0 items-center justify-center">
                 <LudoBoard
                   players={roomState.players}
                   mySeat={mySeat}
@@ -1360,51 +1371,51 @@ export default function App() {
                   canSelectToken={canISelectToken}
                   onSelectToken={handleMoveToken}
                   lastMove={roomState.lastMove}
-                  sizePx={boardPx}
+                  sizePx={boardPx > 0 ? boardPx : 340}
                 />
               </div>
-            </div>
 
-            {/* BOTTOM DICE POD ROW — aligned directly below Blue (left) & Yellow (right) yards */}
-            <div
-              className="flex shrink-0 items-center justify-between gap-2"
-              style={{ width: boardPx > 0 ? boardPx : '100%', maxWidth: '100%' }}
-            >
-              <PlayerDicePod
-                seat={3}
-                player={bluePlayer}
-                side="left"
-                diceValue={diceBySeat[3]}
-                rollSeq={rollSeqBySeat[3]}
-                isCurrentTurn={roomState.turnIndex === 3}
-                isMe={mySeat === 3}
-                canRollHere={canIRoll && mySeat === 3}
-                canSelectTokenHere={canISelectToken && mySeat === 3}
-                awaitingAutoPass={roomState.awaitingAutoPass}
-                isWaitingForRoll={roomState.canRoll}
-                isHostViewer={isHost}
-                diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
-                onRoll={handleRollDice}
-                onFillWithBot={handleFillDisconnectedWithBot}
-              />
+              {/* BOTTOM DICE POD ROW — flush against board bottom border, current user at bottom-left */}
+              <div
+                className="flex shrink-0 items-center justify-between gap-2"
+                style={{ width: boardPx > 0 ? boardPx : '100%', maxWidth: '100%' }}
+              >
+                <PlayerDicePod
+                  seat={bottomLeftSeat}
+                  player={bottomLeftPlayer}
+                  side="left"
+                  diceValue={diceBySeat[bottomLeftSeat]}
+                  rollSeq={rollSeqBySeat[bottomLeftSeat]}
+                  isCurrentTurn={roomState.turnIndex === bottomLeftSeat}
+                  isMe={mySeat === bottomLeftSeat}
+                  canRollHere={canIRoll && mySeat === bottomLeftSeat}
+                  canSelectTokenHere={canISelectToken && mySeat === bottomLeftSeat}
+                  awaitingAutoPass={roomState.awaitingAutoPass}
+                  isWaitingForRoll={roomState.canRoll}
+                  isHostViewer={isHost}
+                  diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
+                  onRoll={handleRollDice}
+                  onFillWithBot={handleFillDisconnectedWithBot}
+                />
 
-              <PlayerDicePod
-                seat={2}
-                player={yellowPlayer}
-                side="right"
-                diceValue={diceBySeat[2]}
-                rollSeq={rollSeqBySeat[2]}
-                isCurrentTurn={roomState.turnIndex === 2}
-                isMe={mySeat === 2}
-                canRollHere={canIRoll && mySeat === 2}
-                canSelectTokenHere={canISelectToken && mySeat === 2}
-                awaitingAutoPass={roomState.awaitingAutoPass}
-                isWaitingForRoll={roomState.canRoll}
-                isHostViewer={isHost}
-                diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
-                onRoll={handleRollDice}
-                onFillWithBot={handleFillDisconnectedWithBot}
-              />
+                <PlayerDicePod
+                  seat={bottomRightSeat}
+                  player={bottomRightPlayer}
+                  side="right"
+                  diceValue={diceBySeat[bottomRightSeat]}
+                  rollSeq={rollSeqBySeat[bottomRightSeat]}
+                  isCurrentTurn={roomState.turnIndex === bottomRightSeat}
+                  isMe={mySeat === bottomRightSeat}
+                  canRollHere={canIRoll && mySeat === bottomRightSeat}
+                  canSelectTokenHere={canISelectToken && mySeat === bottomRightSeat}
+                  awaitingAutoPass={roomState.awaitingAutoPass}
+                  isWaitingForRoll={roomState.canRoll}
+                  isHostViewer={isHost}
+                  diceSizePx={boardPx >= 540 ? 52 : boardPx >= 360 ? 44 : 38}
+                  onRoll={handleRollDice}
+                  onFillWithBot={handleFillDisconnectedWithBot}
+                />
+              </div>
             </div>
           </div>
         </main>
